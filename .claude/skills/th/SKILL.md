@@ -156,6 +156,15 @@ Never touch these, even when asked casually without a specific plan (the tested 
 Read only the one you need:
 - `references/protocol.md`: connection, framing, auth, encoder rules and gotchas (Node's built-in WebSocket fails; use `rawws.mjs`).
 - `references/smart-rules.md`: `TriggerModel` fields, limiting conditions, action shapes, rule types, and details of writing and editing rules.
+- `references/rule-types.md`, compiled from the decompiled app:
+  - every rule type with its id, the Slovak name the app shows, and its fields and defaults
+  - hold vs one-time actions, action and timing types
+  - the device's manual-override setting (`ManualChangeTimeout`)
+  - how the app orders priorities
+  - the virtual device Interface/Model list
+  - per-type notes from the editors
+
+  Read it before designing or editing a rule of a type you haven't written before, and when a press or app command "does nothing".
 - `references/reading.md`:
   - history, device logs and script values
   - affecting rules and service attributes

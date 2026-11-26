@@ -63,31 +63,33 @@ Behaviour verified live:
 
 ## How the Core decides an output (verified live)
 
-**Holding rules beat one-shot actions.**
-- Clock-driven rules hold their output continuously. Examples are LightingTimer while it is active and KeepDefaultValues. A one-shot action on that output from a PushButton rule (`ForceOneTimeOnly`) does not stick, **even when the PushButton rule has the higher priority**: the holder puts its value back. Nothing appears in the device log, so the press looks as if it did nothing.
-- The one-shot is also lost when the same press flips the input of the holder's limiting condition. The holder lets go only after the action has already lost. Changing the order of actions in the rule does not help.
-- A holder that becomes limited lets go at once, and the next holder in priority order takes over. A KeepDefaultValues rule switches the output to its default immediately.
+**First check the output's manual-override setting.** `ManualChangeTimeout` on the device (see `rule-types.md`) decides whether a one-time action (a button press, the app, the API) can win against a rule that holds the output:
+- **`0`, "manual changes not allowed".** The holder puts its value back at once, whatever the priorities. Nothing appears in the device log, so the press looks as if it did nothing. Verified on a light held by a LightingTimer and by a KeepDefaultValues rule: a PushButton rule with priority 100 lost against a holder with 95.
+  - The press is also lost when the same press flips the input of the holder's limiting condition. The holder lets go only after the action has already lost, and the order of actions doesn't help.
+- **`-2`, the default for virtual devices.** The one-time action puts the device into manual mode: the log shows `OperationMode=1 [DontCare]` by the pressing rule. The manual value stays until a rule produces a new automatic value, and then the log shows `OperationMode=2`. Verified on virtual switches and variables.
+- **Holders.** Every rule whose action list is hold-only, plus "hold or one-time" actions without `ForceOneTimeOnly`, keeps requesting its value while in that state. LightingTimer, KeepDefaultValues and Switch `OnActions`/`OffActions` all hold.
+- **Letting go.** A holder that becomes limited lets go at once, and the next holder in priority order takes over. A KeepDefaultValues rule switches the output to its default immediately.
 
-**Pattern: a button that must win against automation.** Don't let the button act on the output directly.
-- The button sets virtual switches.
-- Holding rules drive the output. For example, a Switch rule "virtual switch On → output On" outranks a KeepDefaultValues rule. A "manual off" virtual switch in the automation rule's limiting condition makes that rule let go.
-- For a toggle, use two PushButton rules on the same buttons with opposite conditions on the output's own state (`St = 0` / `St = 1`). The condition is evaluated at press time, so exactly one of them fires.
-- Reset the virtual switches from the event that should give control back to the automation.
+**Ways to let a button win against automation:**
+- **Simplest.** Set the output's manual override to `-2` ("until the next automatic change") or to a time. The app's device page has it under "Manuálne ovládanie". Writing it with these tools was not tried.
+- **Without touching the device setting (verified).** Don't let the button act on the output directly.
+  - The button sets virtual switches, which accept manual changes.
+  - Holding rules drive the output. For example, a Switch rule "virtual switch On → output On" outranks a KeepDefaultValues rule. A "manual off" virtual switch in the automation rule's limiting condition makes that rule let go.
+  - For a toggle, use two PushButton rules on the same buttons with opposite conditions on the output's own state (`St = 0` / `St = 1`). The condition is evaluated at press time, so exactly one of them fires.
+  - Reset the virtual switches from the event that should give control back to the automation.
 
-**Switch rules (`OnActions`/`OffActions`)** act on the input's change.
-- A later one-shot on the same output overrides them; they don't hold against it.
+**Switch rules.**
 - **Storing a Switch rule (create or edit) makes the Core evaluate it once at once.** The actions for the input's current state run immediately. Check what they do before you push.
+- A later one-time action from a higher-priority rule overrides a Switch rule's hold on an output that accepts manual changes.
 
 **Operation mode.**
 - Devices have an `OperationMode`: 1 Manual, 2 Automatic.
-- A one-shot button action on a virtual switch puts it into Manual. The log shows `OperationMode=1 [DontCare]` by that rule.
-- A rule action sets it back to Automatic (`OperationMode=2`).
-- `DeviceActionParameters.OperationMode` (`ManualOnlyOrNone`, `Manual`, `Automatic`) can request this explicitly. Not tried.
+- A one-time action can also request Automatic explicitly: the app's "Nastaviť operačný mód na A", stored as `DeviceActionParameters.OperationMode: Automatic`. Not tried.
 
 **LightingTimer (`TriggerTypeId` 39).**
 - `ActiveActions` are hold-only. `MotionSensorIds` can be any binary input, e.g. a reed contact.
 - Its buttons are `PushButtonIds` plus per-press dictionaries `ShortPressActions` / `LongPressActions` / `DoubleClickActions` / `TrippleClickActions`, each mapping `{buttonId: None|On|Off|Toggle}`.
-- `ControlButtonActiveTimeout` defaults to MaxValue. A light switched on by a button then stays on indefinitely and **ignores the motion sensor**, until a button switches it off. `ControlButtonInactiveTimeout` is how long the sensor is ignored after a button switched the light off.
+- `ControlButtonActiveTimeout` defaults to MaxValue (the app's "Až kým nebude vypnuté tlačidlom"). A light switched on by a button then stays on indefinitely and **ignores the motion sensor**, until a button switches it off (verified). `ControlButtonInactiveTimeout` is how long the sensor is ignored after a button switched the light off.
 - Live states: Default, ActivatedByMotionSensor, ActivatedByControlButton, LimitingCondition.
 - When its limiting condition becomes true again while the sensor is inactive, it does **not** start the motion timeout. It just doesn't hold the light.
 - TimeSpans decode as strings such as `"180s"` and `"MaxValue"`.

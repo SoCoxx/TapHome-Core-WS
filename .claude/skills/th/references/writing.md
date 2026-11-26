@@ -41,7 +41,7 @@ node probe/devices-write.mjs delete <id>          # ForceDelete true, as the app
   - `MessageAddDeviceRequest {DeviceName, Interface, Model, DeviceTypeId}`; the reply holds `AddedDevice`
   - `MessageUpdateDeviceNameRequest`
   - `MessageDeleteDeviceRequest`
-- **Interface/model pairs** come from the app's `AddVirtualVariableDialog` and `AddVirtualDeviceDialog`. Examples: `Switch`/`VirtualSwitch`, `MultiValueSwitch`/`VirtualMultiValueSwitch`, `Thermostat`/`VirtualThermostatDummy`, `TemperatureSensor`/`VirtualTemperatureSensor`, plus the time and sun variables.
+- **Interface/model pairs** come from the app's `AddVirtualVariableDialog` and `AddVirtualDeviceDialog`. Examples: `Switch`/`VirtualSwitch`, `MultiValueSwitch`/`VirtualMultiValueSwitch`, `Thermostat`/`VirtualThermostatDummy`, `TemperatureSensor`/`VirtualTemperatureSensor`, plus the time and sun variables. The full list is in `rule-types.md`.
 - **A new device has no zone or category.** Set them with device properties (below).
 - **Non-TEST names.** `devices-write.mjs` refuses anything not named `TEST …`. For a real device the user asked for, send the same request directly: `ask.mjs '{"$type":"MessageAddDeviceRequest","DeviceName":"…","Interface":"Switch","Model":"VirtualSwitch","DeviceTypeId":0}' --write`. The reply is `MessageAddDeviceResponse`; find the new id with `find.mjs <name>`. Tested live.
 
@@ -62,6 +62,7 @@ This is the same switch as on the device's statistics page. For a temperature, t
 
 `{"$type":"MessageSetDeviceManualOverrideStateRequest","DeviceId":N,"DeviceName":"…","ActivateManualOverride":true|false}`
 
+**Manual-override setting (untested).** `MessageSetDeviceManualOverrideSettingsRequest {DeviceId, DeviceName, Value, ValueInSeconds: true}` sets the device's `ManualChangeTimeout`. The values are 0 (not allowed), -2 (until the next automatic change), -1 (until switched back to automatic) and >0 seconds; see `rule-types.md`. It changes how every rule on that output interacts with buttons and the app, so it needs a plan.
 ## Zones
 
 - **Add:** `{"$type":"MessageAddDashboardRequest","DashboardId":"<new guid>","Name":"…","AccentColorId":1,"Version":1,"DashboardTypeId":3,"Content":"","IconId":0}`. This is the app's "add zone" (type 3 = dynamic zone, empty content). Sent this way (the app's "save only" mode), the zone lands under "other" and the favourites order is untouched. The app's favourites variants also send `UpdateDashboardSet`.
