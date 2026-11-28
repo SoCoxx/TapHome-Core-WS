@@ -115,6 +115,8 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 | `devices-write.mjs` | create, rename and delete virtual devices and variables (`TEST …` names only) |
 | `media.mjs` | media library: list, download, upload and delete (`TEST …` names only) |
 | `modbus-health.mjs [hours]` | Modbus register health report |
+| `modbus-watch.mjs [csv]` | long-running Modbus failure logger → `out/modbus-watch.csv`, for failure rates over time (read-only) |
+| `diff.mjs <snapshot> [current]` | what changed between two configuration dumps, by object id with names (offline) |
 | `listen.mjs [seconds]` | listen-only session that prints what the Core broadcasts |
 | `version.mjs [accept]` | is the Core the tested version (`schema/tested.json`), and does the schema fit it; `accept` records it as tested |
 | `roundtrip.mjs rules\|reconnect` | offline encoder check: decode, encode, compare bytes |

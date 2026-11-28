@@ -81,7 +81,9 @@ The tools below are the building blocks; use them for what the composite tools d
 | Create, rename or delete a rule (TEST names only) | `rules-write.mjs` |
 | Create, rename or delete a virtual device or variable (TEST names only) | `devices-write.mjs` |
 | Media library | `media.mjs list\|get\|put\|delete` (put and delete: TEST names only) |
-| Modbus health | `modbus-health.mjs [hours]` |
+| Modbus health | `modbus-health.mjs [hours]` (last failure per register) |
+| Modbus failure rate over time | `modbus-watch.mjs [csv]`: long-running logger → `out/modbus-watch.csv` (see `references/reading.md`) |
+| What changed since a snapshot (after a write) | `diff.mjs <snapshot.json> [current]`: offline, by object id with names; run `dump.mjs` first |
 | Watch what the Core broadcasts to other clients | `listen.mjs [seconds]` (run it in the background during a write) |
 | Is the Core the tested version, does the schema fit it | `version.mjs` (exit 0 tested, 1 untested, 2 schema doesn't fit); `version.mjs accept` records it, only with the user's agreement |
 | Check the encoder offline | `roundtrip.mjs rules\|reconnect` (must print `same`) |
@@ -118,7 +120,7 @@ Writes that have not been tested live, and anything a reference file says needs 
 3. **Present a plan as a table** and wait for approval. Give each step, the change on the Core, the expected result, and what the user can check in the app, plus the risks. Prefer throwaway objects named `TEST … (delete me)`, with a final step that deletes them.
 4. **Snapshot** `out/reconnect.json` to a scratch folder before the first write.
 5. **Execute step by step**, checking each reply (`ErrorCode` 1 = Ok; `flags=1` = Handled). Stop at a checkpoint where the user looks at the app. If anything unexpected shows up, stop and investigate before the next write. That includes a screenshot showing something you didn't account for, or an extra device in a removed list.
-6. **Verify.** Dump again and diff against the snapshot: devices (ignoring `CurrentValues`/`AggregatedValues`), rules, dashboards, dashboard sets and interfaces. Report what changed and what did not.
+6. **Verify.** Dump again and diff against the snapshot: `node probe/dump.mjs && node probe/diff.mjs <snapshot>`. It compares devices (ignoring `CurrentValues`/`AggregatedValues`), rules, dashboards, dashboard sets and CCUs; check interfaces separately if the write touched them. Report what changed and what did not.
 7. **Record** what you learned: protocol facts go in the repo README if the user maintains it, and installation facts go in `site-notes.md`. Once a new write has worked live, add it to the reference files so it counts as tested next time.
 
 Never touch these, even when asked casually without a specific plan (the tested tier never covers them):
