@@ -50,6 +50,7 @@ node probe/devices-write.mjs delete <id>          # ForceDelete true, as the app
 `{"$type":"MessageUpdateDevicePropertiesRequest","DeviceId":N,"DeviceName":"<current name>","DeviceProperties":{"ZoneId":"<guid>"}}`. Send **only the changed keys**, as the app's `GetChangedDeviceProperties()` does. Zone and category can go in one request (`{"ZoneId":…,"CategoryId":…}`; tested). The reply can be slow or missing although the change was applied, so verify with `find.mjs <id>`.
 
 - Moving a device into a static zone (type 1, e.g. the whole-house zone) also changes that zone's stored content; moving it out restores it.
+- **Poll interval** (Modbus module or child device): `"DeviceProperties":{"InternalPollInterval":"3000"}` (milliseconds, as a string). The Core answers Ok and broadcasts the device with all its other properties unchanged. Tested live on a Modbus module and nine of its devices. The app itself sends `MessageUpdateMultipleDevicesPropertiesRequest` for the same change. The single-device request above has the same effect.
 - Script properties can be changed this way too, but a bad script breaks a real device. That needs its own plan, and it was not tested.
 
 ## Value history on or off
