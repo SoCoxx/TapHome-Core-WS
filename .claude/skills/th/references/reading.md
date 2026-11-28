@@ -73,6 +73,9 @@ The request is `{"$type":"MessageGetScriptLastRunValuesRequest","LastRunId":{"Ob
   - the last failure per register, with its cause: a communication error (`CRCError`, `ModbusTransportException`), the slave's exception answer (`IllegalDataAddress`), or no response
 
   The Core keeps only the **last** failure per register, so the report shows recency, not frequency. The raw request is `MessageModbusRegistersInfoRequest {DeviceId: <ModbusModule id>}`. A Systemair SAVE VTC 700 module makes the Core throw a NullReferenceException there (a Core bug).
+
+  **Frequency over time:** `node probe/modbus-watch.mjs [csv]` (read-only, runs until stopped; start it with `run_in_background`). Every 30 s it reads the register record above, and every 5 min the NaN entries in the logs of all Modbus child devices (which also covers modules whose register record fails). It appends each new failure to `out/modbus-watch.csv`: `time,slave,module,source,what,error,devices`, where `source` is `reg-read` or `log-NaN`. After a restart it skips events already in the CSV. To count failures per hour, group the `reg-read` rows by hour and slave, and count one event per (minute, slave, error), because one failed transaction marks every register it covers. Leave out slaves that are known to be unplugged.
+- **No device error log on Modbus:** `MessageGetDeviceErrorsRequest` on a Modbus module answers `ErrorCode 6` "Doesn't support new device errors". The failure sources are the register record and the device logs above.
 - **TapHome Bus:**
   - All module uptimes: `MessageGetAllModulesInfoRequest {CcuId: <bus CCU>}`. The answer arrives as `MessageGetAllModulesUptimeBroadcast`, in ms.
   - Board revisions: `MessageGetModulesBoardHwRevisionRequest {ModuleIds}`.
