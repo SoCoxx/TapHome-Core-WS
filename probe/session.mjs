@@ -87,6 +87,12 @@ export async function openSession({ host, cred, salt, tagMap, log = console.log,
 
   async function fullLogin() {
     if (!salt) throw new Error('"passwordSalt" is empty in config.json: run node probe/auth.mjs (or /th auth) first');
+    const idc = await open(host, '/Identify');
+    const idf = P.decode(await idc.next());
+    idc.close();
+    const locationId = P.decGuid(P.get(idf, 1));
+    log(`[identify] ${P.str(P.get(idf, 2))} @ ${host}`);
+
     let secret = cred.p;
     if (!cred.isLocal) {
       const r = await fetch('https://cloudapi.taphome.com/api/user/login2', {
@@ -94,15 +100,16 @@ export async function openSession({ host, cred, salt, tagMap, log = console.log,
         body: JSON.stringify({ DeviceId: dev, Platform: 'Windows', SoftwareVersion: SW_VERSION, Email: cred.u, Password: cred.p, LanguageCode: 'en-US', DeviceName: 'ws-probe' }),
       });
       if (!r.ok) throw new Error(`cloud login HTTP ${r.status}`);
-      const loc = (await r.json()).myInfo?.myLocations?.find((l) => l.ipOnLocalNetwork === host);
-      if (!loc) throw new Error(`no cloud location with ip ${host}`);
+      // An account can have several locations, each with its own token. Match the Core we are talking to by the
+      // LocationId from /Identify: the cloud's ipOnLocalNetwork can be stale, and two houses can share a LAN IP.
+      const locs = (await r.json()).myInfo?.myLocations ?? [];
+      const loc = locs.find((l) => String(l.locationId).toLowerCase() === String(locationId).toLowerCase());
+      if (!loc) {
+        const names = locs.map((l) => `${l.name} (${l.ipOnLocalNetwork ?? 'no ip'})`).join(', ') || 'none';
+        throw new Error(`the cloud account has no access to location ${locationId} at ${host}; its locations: ${names}`);
+      }
       secret = String(loc.authorizationToken).toLowerCase();
     }
-    const idc = await open(host, '/Identify');
-    const idf = P.decode(await idc.next());
-    idc.close();
-    const locationId = P.decGuid(P.get(idf, 1));
-    log(`[identify] ${P.str(P.get(idf, 2))} @ ${host}`);
 
     const lc = await open(host, '/Core');
     lc.sendBinary(P.wrap(108, Buffer.concat([

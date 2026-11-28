@@ -165,7 +165,7 @@ Tested with Core `2025.2.32396` (protocol 89, about 580 devices). `schema/tested
 - `ws://<core>/Core`, port 80, no TLS, no headers, no sub-protocol. The server is websocket-sharp.
 - One binary message = one protobuf-net `MessageBase`. The subtype is nested under its `ProtoInclude` tag (e.g. 108 login, 110 reconnect, 107 value broadcast) and written **before** `RequestsId` (field 1). A Guid is a bcl.Guid `{fixed64 lo=1, fixed64 hi=2}` in .NET byte order.
 - The Core fragments large messages into 1016-byte frames, which have to be reassembled.
-- **Auth:** the secret is the local password. For a cloud account it is the per-location `authorizationToken` from `POST https://cloudapi.taphome.com/api/user/login2` (a lowercase Guid). It is sent as `hex(SHA512(SHA512(secret + salt)))`; see [Setup](#setup) for the salt.
+- **Auth:** the secret is the local password. For a cloud account it is the per-location `authorizationToken` from `POST https://cloudapi.taphome.com/api/user/login2` (a lowercase Guid), taken from the `myLocations` entry whose `locationId` matches the one `/Identify` returns (an account can have several locations, and their `ipOnLocalNetwork` can be stale or shared). It is sent as `hex(SHA512(SHA512(secret + salt)))`; see [Setup](#setup) for the salt.
 - **Flow:**
   1. `/Identify` returns one frame, `LocationInfo`.
   2. A throwaway `/Core` socket sends `MessageLoginRequest` (`RequestsId` 0, `IsLocalAccount`, `ServerClientDeviceId` 0, `ClientProtocolVersion` 89) and gets a `SessionId` back.
