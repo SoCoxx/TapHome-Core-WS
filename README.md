@@ -195,6 +195,7 @@ After that the Core pushes deltas: `MessageDeviceValueChangedBroadcast`, `Messag
 - **Root-first inheritance:** a `GenericDevice` is written as `DeviceBase` fields, with the `GenericDevice` part nested under include tag 100. Always decode from the root of the `ProtoInclude` chain.
 - A collection used as a map value or a list element is wrapped in one more message (field 1).
 - Guid, DateTime and TimeSpan use the protobuf-net bcl encodings; enums decode to their names.
+- **App 2026.1 and newer** (generated serializers): a type can go on the wire as a proxy class named in `Properties/AssemblyInfo.cs` (`[assembly: SerializationProxy(typeof(DataType), typeof(DataTypeSerializationProxy))]`). The type then takes the proxy's fields. `ListDictionary<K,V>` is a map and `ArraySegment<byte>` is bytes. The schema built from app 2026.1.41980 (client protocol 98) still decodes a protocol 89 Core byte for byte.
 
 Where things live:
 
@@ -408,7 +409,7 @@ All of these were tested (read-only):
 | `MessageDeviceValueHistoryDataRequest {DeviceId, ValueLogType, ValueAggregation, DateTimeFromUtc, DateTimeToUtc}` | value history. `Container` is a serialized `HistoryItemsContainer`, which `ask.mjs` expands into `[utc, value]` points |
 | `MessageGetDeviceLogRequest {DeviceId}` | the device's log (the app's "show all logs"): every value change with its origin and cause |
 | `MessageGetScriptLastRunValuesRequest {LastRunId: {ObjectIdType, ObjectId, ScriptKey}}` | the script debugger: every variable at each capture step of the last run, plus the result |
-| `MessageGetAffectingTriggersInfoRequest {DeviceId}` | the rules that affect a device, with their current state |
+| `MessageGetAffectingObjectsInfoRequest {DeviceId}` | the rules that affect a device, with their current state |
 | `MessageGetTriggerErrorsRequest {TriggerId}` | a rule's errors |
 | `MessageGetAvailableServiceAttributesAndActionsRequest` / `MessageGetServiceAttributeValuesRequest {ObjectIdTypeId: 0, ObjectId}` | a module's service-settings diagnostics: built-in counters (`d_ScriptStats`, `d_AdapterTaskSuccess`, received data) plus the results of its `ServiceAttributesScripts…` script |
 

@@ -136,7 +136,7 @@ Never touch these, even when asked casually without a specific plan (the tested 
 
 **"Why did / didn't X happen?"** Run `why.mjs <device>` first; it combines everything below. Then read the answer off it: the log line names the rule and device that caused a change, and for each rule the status plus the variable values let you evaluate its condition formula by hand (e.g. `Te + 2 < Se` with `Te=48`, `Se=51`). Follow up with `rule.mjs <id>` for a rule, or `why.mjs` on the device that started the chain (`from device …`). The pieces, for when you need them separately:
 - **the device log:** each change with its origin (Manual / App / SmartRule), the rule id and the triggering device. `{"$type":"MessageGetDeviceLogRequest","DeviceId":N}`
-- **the rules affecting the device** and their live status (`LimitedByCondition` = blocked by its limiting condition right now). `{"$type":"MessageGetAffectingTriggersInfoRequest","DeviceId":N}`
+- **the rules affecting the device** and their live status (`LimitedByCondition` = blocked by its limiting condition right now). `{"$type":"MessageGetAffectingObjectsInfoRequest","DeviceId":N}`
 - **the rule text and condition formula,** from `out/config/smartrules.txt` and `smartrules/<id>-*.json`
 - **the current values** of the condition's input devices
 - **the last-run variable values** for script or formula rules: `MessageGetScriptLastRunValuesRequest`

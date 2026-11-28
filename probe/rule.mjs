@@ -27,7 +27,7 @@ const outputs = Object.keys(r.Priorities || {}).map(Number);
 if (outputs.length) {
   console.log('\nSTATUS (live, per device it writes)');
   for (const id of outputs) {
-    const aff = (await th.ask({ $type: 'MessageGetAffectingTriggersInfoRequest', DeviceId: id }))?.Actions || {};
+    const aff = (await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id }))?.Actions || {};
     const mine = aff[r.Id];
     const others = Object.values(aff).filter((a) => a.TriggerId !== r.Id).map((a) => `#${a.TriggerId} ${a.Status ?? 'NoInfo'}`);
     const d = idx.devById.get(id);

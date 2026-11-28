@@ -1,7 +1,7 @@
 // Builds a protobuf schema from the ILSpy-decompiled TapHome.Core.Lib.Model sources and decodes
 // any message into named JSON, following protobuf-net conventions (root-first inheritance via
 // ProtoInclude, bcl Guid/DateTime/TimeSpan, non-packed repeated, maps as {1:key,2:value} entries).
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +38,10 @@ function walk(dir, out = []) {
   }
   return out;
 }
+
+// App 2026.1 types that are the same on the wire as a type the decoder already knows:
+// ListDictionary<K,V> is TapHome's own IDictionary (a map), ArraySegment<byte> is bytes.
+const wireType = (t) => t.replace(/\bListDictionary</g, 'Dictionary<').replace(/\bArraySegment<byte>/g, 'byte[]');
 
 export function buildSchema(srcDir) {
   const classes = {}; // name -> { fields: {n: {name, type, fmt}}, includes: {tag: className}, base }
@@ -78,7 +82,7 @@ export function buildSchema(srcDir) {
       } else if (pendingMember) {
         const prop = /^(?:public|internal|private|protected)\s+(?:virtual\s+|override\s+|new\s+|required\s+)*([\w.<>,\[\]?\s]+?)\s+(\w+)\s*(?:\{|;|=(?!=)|$)/.exec(line); // `{` may be on the next line; `==` is an operator
         if (prop && stack.length) {
-          classes[stack[stack.length - 1].name].fields[pendingMember.n] = { name: prop[2], type: prop[1].replace(/\s+/g, ''), fmt: pendingMember.fmt, packed: pendingMember.packed };
+          classes[stack[stack.length - 1].name].fields[pendingMember.n] = { name: prop[2], type: wireType(prop[1].replace(/\s+/g, '')), fmt: pendingMember.fmt, packed: pendingMember.packed };
           pendingMember = null;
         }
       }
@@ -90,6 +94,16 @@ export function buildSchema(srcDir) {
           if (enumCtx && depth === enumCtx.depth) enumCtx = null;
         }
       }
+    }
+  }
+  // Since app 2026.1 a type can be serialized through a proxy class, declared on the assembly:
+  // [assembly: SerializationProxy(typeof(DataType), typeof(DataTypeSerializationProxy))]. The type itself then has no
+  // [ProtoMember]s; on the wire it is the proxy's message, so it takes the proxy's fields.
+  const info = join(srcDir, 'Properties', 'AssemblyInfo.cs');
+  if (existsSync(info)) {
+    for (const m of readFileSync(info, 'utf8').matchAll(/SerializationProxy\(typeof\(([\w.]+)\),\s*typeof\(([\w.]+)\)\)/g)) {
+      const [orig, proxy] = [m[1], m[2]].map((s) => s.split('.').pop());
+      if (classes[orig] && classes[proxy]) Object.assign(classes[orig], { fields: classes[proxy].fields, includes: classes[proxy].includes });
     }
   }
   // ILSpy could not decode these attributes ("[ProtoMember(/*Could not decode attribute arguments.*/)]"), so the

@@ -32,7 +32,7 @@ A rule acts only while its condition holds.
 | 3 Multi-value switch | `MultiValueSwitchId`, `IsValue0Limiting`, … | blocked at the marked values |
 | 4 Switch | `SwitchId`, `IsOffValueLimiting`, `IsOnValueLimiting` | blocked in the marked state |
 
-A typical pattern: several rules drive the same output, each gated by a formula on a mode or presence device, so that exactly one of them is unblocked at a time. The live status (`LimitedByCondition`) comes from `MessageGetAffectingTriggersInfoRequest` (see reading.md). Read each formula in `smartrules.txt` and compare it with the input devices' current values.
+A typical pattern: several rules drive the same output, each gated by a formula on a mode or presence device, so that exactly one of them is unblocked at a time. The live status (`LimitedByCondition`) comes from `MessageGetAffectingObjectsInfoRequest` (see reading.md). Read each formula in `smartrules.txt` and compare it with the input devices' current values.
 
 ## Actions
 

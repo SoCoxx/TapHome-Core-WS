@@ -79,7 +79,7 @@ The app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId,
 
 ## Live status values
 
-- **`AffectingTriggerStatus`** (from `MessageGetAffectingTriggersInfoRequest`): NoInfo, Disabled, ShouldNotEvaluate, LimitedByCondition, ReturnedNoAction, ReturnedAction, ReturnedActionAndActionAplied.
+- **`AffectingTriggerStatus`** (from `MessageGetAffectingObjectsInfoRequest`): NoInfo, Disabled, ShouldNotEvaluate, LimitedByCondition, ReturnedNoAction, ReturnedAction, ReturnedActionAndActionAplied.
 - **LightingTimer state:** Default, ActivatedByMotionSensor, LimitingCondition, ActivatedByControlButton.
 - **Sequencer state:** InActions, FinishAction, Nothing, ShouldReset, Paused.
 

@@ -38,7 +38,7 @@ for (const e of log.slice(-logN)) console.log(`  ${logLine(e, idx)}`);
 if (!log.length) console.log('  (empty)');
 
 // ---------- rules that write the device ----------
-const aff = (await th.ask({ $type: 'MessageGetAffectingTriggersInfoRequest', DeviceId: id }))?.Actions || {};
+const aff = (await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id }))?.Actions || {};
 const writers = Object.values(aff).map((a) => ({ id: a.TriggerId, status: a.Status ?? 'NoInfo' })).sort((a, b) => a.id - b.id);
 console.log(`\nRULES WRITING THIS DEVICE (${writers.length}, live status)`);
 const STATUS_HINT = {

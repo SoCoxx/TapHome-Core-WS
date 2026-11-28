@@ -45,7 +45,7 @@ Examples:
 
 ## Rules affecting a device
 
-The request is `{"$type":"MessageGetAffectingTriggersInfoRequest","DeviceId":N}`. It returns `Actions {ruleId: {Status}}`, the same list as on the app's device page. Possible statuses:
+The request is `{"$type":"MessageGetAffectingObjectsInfoRequest","DeviceId":N}`. It returns `Actions {ruleId: {Status}}`, the same list as on the app's device page. Possible statuses:
 - `NoInfo`
 - `Disabled`
 - `ShouldNotEvaluate`
