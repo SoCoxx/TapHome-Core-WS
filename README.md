@@ -587,6 +587,34 @@ This was checked with a second, listen-only session (`probe/listen.mjs`) running
 
 Date periods were not checked. The app also doesn't redraw some lists by itself (the zone list, access control), so leaving and reopening the page is the reliable check.
 
+## TapHome Bus modules: types
+
+A bus module is a device whose `Model` is `TapHomeBus…Module`, and its serial number starts with the module type (`DO12-…`, `UI32-…`). The shop at [hardware.taphome.com](https://hardware.taphome.com/io/) names the same modules the other way round ("12 DO", "32 UI").
+
+| `Model` | Serial prefix | Module | Product page |
+|---|---|---|---|
+| `TapHomeBusCore20Module` | `CORE21` | Core | [core](https://hardware.taphome.com/core/) |
+| `TapHomeBusDo12Module` | `DO12` | 12 DO | [12do-module](https://hardware.taphome.com/12do-module/) |
+| `TapHomeBusDo16Module` | | 16 DO | [16do](https://hardware.taphome.com/16do/) |
+| `TapHomeBusDo12Ui12Module` | | 12 DO 12 UI | [12do-12ui](https://hardware.taphome.com/12do-12ui/) |
+| `TapHomeBusUi32Module` | `UI32` | 32 UI | [32-ui](https://hardware.taphome.com/32-ui/) |
+| `TapHomeBusLedOc12Module` | `LEDOC12` | 12 LED/OC | [12-led-oc](https://hardware.taphome.com/12-led-oc/) |
+| `TapHomeBusLedOc4Module` | | 4 LED/OC | [4-led-oc-module](https://hardware.taphome.com/4-led-oc-module/) |
+| `TapHomeBusDim4Module` | | 4 Dim | [4-dim](https://hardware.taphome.com/4-dim/) |
+| `TapHomeBusAo4Module` | | 4 AO | [4-ao](https://hardware.taphome.com/4-ao/) |
+| `TapHomeBusUi2FMModule` | `UI2` | 2 UI | [2-ui](https://hardware.taphome.com/2-ui/) |
+| `TapHomeBusUi6FMModule` | | 6 UI | [6-ui](https://hardware.taphome.com/6-ui/) |
+| `TapHomeBusUi6Uo6FMModule` | | 6 UI / 6 UO | [6-ui-6-uo](https://hardware.taphome.com/6-ui-6-uo/) |
+| `TapHomeBusUi4Do2FMModule` | `UI4DO2` | 4 UI / 2 DO | [4ui-2do](https://hardware.taphome.com/4ui-2do/) |
+| `TapHomeBusW2Di2Do2FMModule` | `W2DI2DO2` | W2DI2DO2 | not in the shop |
+| `TapHomeBusPresenceModule` | | Presence sensor | [presence-sensor](https://hardware.taphome.com/presence-sensor/) |
+
+Sensors on the EXT ports (not modules of their own):
+- the temperature and humidity sensor (`TapHomeBusTHTwiSensor`, [air-humidity-and-temperature-sensor](https://hardware.taphome.com/air-humidity-and-temperature-sensor/))
+- the CO2 sensor (`TapHomeBusCo2Sensor`, [co2-sensor](https://hardware.taphome.com/co2-sensor/))
+
+The serial prefixes in the table are the ones seen on a live Core. The app knows more module models that have no page in the shop: `Core14`, `Core30`, `Ui24`, `Dim8`, `LedOc6`, `Ntc2`, `Ntc2Di4`, `Ntc2Di2Do2`, `Di3`, `Di15`, `Di15Bl15`, `Di24`, `Di32`, the push-button modules (`PushButton5`, `PushButton6`, `PushButton5Ui`, `PushButton6Ui`, `PushButtonTouch1…6`, `PushButtonMech2/4/6`), `Knx`, `DmxGateway`, `ZigBeeG`, `Ble14`, `Ble15` and `ZoneController` (each `TapHomeBus<name>Module`). The bus extender ([bus-extender](https://hardware.taphome.com/bus-extender/)) is not a device on the Core.
+
 ## TapHome Bus modules: terminal configuration
 
 The app configures a bus module (DO12, UI32, UI2, …) with one request: `MessageTapHomeBusConfigRequest {DeviceId: <module>, ConfigJson}`. `ConfigJson` is a JSON `TapHomeBusModuleConfig` (a class in `TapHome.Core.Lib.Common`) that lists the module's **complete** desired terminal configuration:
@@ -608,10 +636,10 @@ The app configures a bus module (DO12, UI32, UI2, …) with one request: `Messag
 
 | Module | EXT connectors |
 |---|---|
-| 2UI (UI2) | 2 |
-| 6UI | 2 |
-| 6UI/6UO | 2 |
-| UI4DO2 | 1 |
+| [2 UI](https://hardware.taphome.com/2-ui/) (UI2) | 2 |
+| [6 UI](https://hardware.taphome.com/6-ui/) | 2 |
+| [6 UI / 6 UO](https://hardware.taphome.com/6-ui-6-uo/) | 2 |
+| [4 UI / 2 DO](https://hardware.taphome.com/4ui-2do/) (UI4DO2) | 1 |
 | W2DI2DO2 | 0 |
 
 A UI2's terminals are +24V/GND, bus A/B, UI1/GND and UI2/GND, plus the two EXT connectors.

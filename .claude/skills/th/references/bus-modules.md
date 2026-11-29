@@ -16,10 +16,12 @@ External sensor connectors (TWI bus, `TapHomeBusTHTwiSensor` / `TapHomeBusCo2Sen
 
 | Module | EXT connectors |
 |---|---|
-| 2UI (UI2) | 2 |
-| 6UI, 6UI/6UO | 2 |
-| UI4DO2 | 1 |
+| [2 UI](https://hardware.taphome.com/2-ui/) (UI2) | 2 |
+| [6 UI](https://hardware.taphome.com/6-ui/), [6 UI / 6 UO](https://hardware.taphome.com/6-ui-6-uo/) | 2 |
+| [4 UI / 2 DO](https://hardware.taphome.com/4ui-2do/) (UI4DO2) | 1 |
 | W2DI2DO2 | 0 |
+
+Module models, serial prefixes and product pages: README, "TapHome Bus modules: types".
 
 A UI2 has these terminals: +24V/GND, bus A/B, UI1/GND and UI2/GND, plus the two EXT connectors.
 
