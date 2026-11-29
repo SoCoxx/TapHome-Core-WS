@@ -69,7 +69,15 @@ This is the same switch as on the device's statistics page. For a temperature, t
 - **Add:** `{"$type":"MessageAddDashboardRequest","DashboardId":"<new guid>","Name":"…","AccentColorId":1,"Version":1,"DashboardTypeId":3,"Content":"","IconId":0}`. This is the app's "add zone" (type 3 = dynamic zone, empty content). Sent this way (the app's "save only" mode), the zone lands under "other" and the favourites order is untouched. The app's favourites variants also send `UpdateDashboardSet`.
 - **Rename:** `MessageUpdateDashboardPropertiesRequest {DashboardId, Properties: {"Name": "…"}}`.
 - **Delete:** `MessageDeleteDashboardRequest {DashboardId}`. The zone remains as a tombstone (`DeletedOnTUtc`), which is normal.
-- **Dashboard content editing:** not researched.
+- **Dashboard content editing:** `MessageUpdateDashboardContentRequest {DashboardId, Content}` replaces the whole content, as the app's scheme editor does when it saves. `Content` is the protobuf `DashboardModel`, base64 in the request. Tested once live, removing one object from a scheme. The Core answered Ok, stored the bytes as sent and raised the dashboard's `ChangesetId` by 1.
+  - **Splice the bytes; don't decode and re-encode.** Scheme objects keep their properties in a dictionary whose key is a message (`SchemeObjectPropertyKey`). The decoder turns such keys into `[object Object]`, so they collide and the entries are lost. Instead, cut or replace the object's bytes, fix the length prefixes of the fields that enclose it, and check that every other object is byte-identical before sending.
+  - **Scheme object layout:**
+    - `BaseSchemeObjectModel` holds `PropertyDefinitions`. The include fields 101 Text, 102 Device and 103 DeviceValue carry `DeviceId`.
+    - The property key types are 1 X, 2 Y, 3 Width, 4 Height, 5 TextValue, 6 ThemeLight, 7 BackgroundOpacity, 8 BackgroundRoundCorners, 9 Scale, 10 BoldText, 11 HorizontalAlign and 12 VerticalAlign.
+    - Float values are stored as int32 bits in `SerializerValueBytes`.
+  - **Device references after a delete:** deleting a device leaves its scheme objects with `DeviceId` 4294967295 (−1).
+  - **Unselectable objects:** an object with width and height 0 can't be selected in the app's editor. Selection is by a click inside the object's bounds, and the editor has no select-all and no area selection.
+  - **Undo:** send the saved original `Content` back.
 
 ## Date periods
 
