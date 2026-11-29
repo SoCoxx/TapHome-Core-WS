@@ -19,7 +19,7 @@ External sensor connectors (TWI bus, `TapHomeBusTHTwiSensor` / `TapHomeBusCo2Sen
 | [2 UI](https://hardware.taphome.com/2-ui/) (UI2) | 2 |
 | [6 UI](https://hardware.taphome.com/6-ui/), [6 UI / 6 UO](https://hardware.taphome.com/6-ui-6-uo/) | 2 |
 | [4 UI / 2 DO](https://hardware.taphome.com/4ui-2do/) (UI4DO2) | 1 |
-| W2DI2DO2 | 0 |
+| [Wiegand Gateway](https://hardware.taphome.com/wiegand-gateway/) (W2DI2DO2) | 0 |
 
 Module models, serial prefixes and product pages: README, "TapHome Bus modules: types".
 

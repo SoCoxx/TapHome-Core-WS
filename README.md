@@ -606,7 +606,7 @@ A bus module is a device whose `Model` is `TapHomeBus…Module`, and its serial 
 | `TapHomeBusUi6FMModule` | | 6 UI | [6-ui](https://hardware.taphome.com/6-ui/) |
 | `TapHomeBusUi6Uo6FMModule` | | 6 UI / 6 UO | [6-ui-6-uo](https://hardware.taphome.com/6-ui-6-uo/) |
 | `TapHomeBusUi4Do2FMModule` | `UI4DO2` | 4 UI / 2 DO | [4ui-2do](https://hardware.taphome.com/4ui-2do/) |
-| `TapHomeBusW2Di2Do2FMModule` | `W2DI2DO2` | W2DI2DO2 | not in the shop |
+| `TapHomeBusW2Di2Do2FMModule` | `W2DI2DO2` | Wiegand Gateway (access control) | [wiegand-gateway](https://hardware.taphome.com/wiegand-gateway/) |
 | `TapHomeBusPresenceModule` | | Presence sensor | [presence-sensor](https://hardware.taphome.com/presence-sensor/) |
 
 Sensors on the EXT ports (not modules of their own):
@@ -640,7 +640,7 @@ The app configures a bus module (DO12, UI32, UI2, …) with one request: `Messag
 | [6 UI](https://hardware.taphome.com/6-ui/) | 2 |
 | [6 UI / 6 UO](https://hardware.taphome.com/6-ui-6-uo/) | 2 |
 | [4 UI / 2 DO](https://hardware.taphome.com/4ui-2do/) (UI4DO2) | 1 |
-| W2DI2DO2 | 0 |
+| [Wiegand Gateway](https://hardware.taphome.com/wiegand-gateway/) (W2DI2DO2) | 0 |
 
 A UI2's terminals are +24V/GND, bus A/B, UI1/GND and UI2/GND, plus the two EXT connectors.
 
