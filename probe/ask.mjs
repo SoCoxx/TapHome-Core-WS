@@ -1,6 +1,6 @@
 // Send any request message (given as JSON) and print the decoded reply. For exploring the protocol.
 //
-//   node ask.mjs '{"$type":"MessageGetDeviceLogRequest","DeviceId":74}'
+//   node ask.mjs '{"$type":"MessageGetDeviceLogRequest","DeviceId":123}'
 //   node ask.mjs @request.json
 //
 // Only requests whose class name looks read-only (Get…, …History…, …Info…, …Diagnostics…) are sent; anything else

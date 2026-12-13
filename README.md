@@ -164,7 +164,7 @@ Don't experiment with:
 
 ## Status
 
-Tested with Core `2025.2.32433` (protocol 89, about 580 devices). `schema/tested.json` holds the exact versions, and `node probe/version.mjs` compares them with your Core:
+Tested with Core `2025.2.32433` (protocol 89). `schema/tested.json` holds the exact versions, and `node probe/version.mjs` compares them with your Core:
 
 | Step | Local user | Cloud account |
 |---|---|---|
@@ -335,7 +335,7 @@ Rule types seen so far, with their main parameters:
 
 `export.mjs` writes four rule outputs:
 - `smartrules.json`: an index of the rules, with inputs, outputs, type and enabled flag.
-- `smartrules.txt`: one readable block per rule, e.g. `LongPushActions -> 84 "<device name>": Off SwitchState`.
+- `smartrules.txt`: one readable block per rule, e.g. `LongPushActions -> 123 "<device name>": Off SwitchState`.
 - `smartrules-by-device.json`: for each device, the rules that read it (input or condition) or write to it (output).
 - `smartrules/<id>-<name>.json`: the full decoded rule. Scripts and formulas are also saved as separate `.txt` files.
 
@@ -403,7 +403,7 @@ How the app writes an action (copy this shape from an existing rule):
 ```json
 { "ActionType": "DeviceAction", "Parameters": { "$type": "DeviceActionParameters",
   "ValueLogTypeValueRequests": [ { "ActionType": "Off", "ValueLogType": "SwitchState", "Parameters": {}, "ForceOneTimeOnly": true } ],
-  "OutputDeviceId": 74 } }
+  "OutputDeviceId": 123 } }
 ```
 
 `TriggerInputs` stays `ButtonPressed: [<button>]` for long presses too.
@@ -413,7 +413,7 @@ How the app writes an action (copy this shape from an existing rule):
 `ask.mjs` sends any request message given as JSON and prints the decoded reply. It only sends requests whose class name looks read-only (`Get…`, `…History…`, `…Info…`, `…Diagnostics…`, `…Discovery`, `…Download`); anything else needs `--write`. With `DRY=1` it prints the encoded frame without connecting. `WATCH=<s>` keeps listening that long after the reply, and `RAW=1` prints the decoded JSON instead of the pretty form.
 
 ```
-node probe/ask.mjs '{"$type":"MessageGetDeviceLogRequest","DeviceId":74}'
+node probe/ask.mjs '{"$type":"MessageGetDeviceLogRequest","DeviceId":123}'
 node probe/ask.mjs @request.json
 ```
 
@@ -472,7 +472,7 @@ Daily buckets start at local midnight. The container format comes from `HistoryI
 - `HandlingStatus {LastTriggerId, SourceUserId, FirstDeviceId, FirstAffectedDeviceId, LastAffectedDeviceId}`
 
 `ask.mjs` prints each entry as one line. Examples:
-- A button press shows as `[Manual] rule 20, from device 75`: the rule that handled it, and the button.
+- A button press shows as `[Manual] rule 7, from device 124`: the rule that handled it, and the button.
 - An app command shows as `[App] user …`.
 - A schedule shows as `[SmartRule] rule 90, from device 1`, where device 1 is the clock.
 - A rule that no longer exists is reported as `LastTriggerId -1`.

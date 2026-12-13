@@ -41,7 +41,7 @@ A typical pattern: several rules drive the same output, each gated by a formula 
 ```json
 { "ActionType": "DeviceAction", "Parameters": { "$type": "DeviceActionParameters",
   "ValueLogTypeValueRequests": [ { "ActionType": "Off", "ValueLogType": "SwitchState", "Parameters": {}, "ForceOneTimeOnly": true } ],
-  "OutputDeviceId": 74 } }
+  "OutputDeviceId": 123 } }
 ```
 
 - **Request `ActionType` values:** `On`, `Off`, `Toggle`, `SetValue` (with `Parameters.DoubleParameters.Value`), `PerformClick`, `NextValue`, ….
