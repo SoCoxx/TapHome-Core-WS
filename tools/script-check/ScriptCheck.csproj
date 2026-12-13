@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by probe/script-check.mjs, which passes TapHomeAppDir (the folder holding TapHome.Core.Lib.Common.dll). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TapHome.Core.Lib.Common"><HintPath>$(TapHomeAppDir)\TapHome.Core.Lib.Common.dll</HintPath></Reference>
+    <Reference Include="TapHome.Core.Lib.Model"><HintPath>$(TapHomeAppDir)\TapHome.Core.Lib.Model.dll</HintPath></Reference>
+    <Reference Include="TapHome.Logger.Lib"><HintPath>$(TapHomeAppDir)\TapHome.Logger.Lib.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
