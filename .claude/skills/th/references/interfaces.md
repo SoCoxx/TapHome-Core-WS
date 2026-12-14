@@ -484,7 +484,7 @@ From the Core's source (`TapHome.Core.Plugin.ZigBee` on the ZigBeeNet stack in `
   - Battery below 20 % gives 401 (low), below 11 % gives 402 (critical).
   - 403 (`ZigBeeNotInitilized`) is set on the interface and all its devices while the network isn't running, for example with neither a port nor a gateway set. When the stack itself fails, the error is 400 on every device instead.
 - **Thermostat:** the setpoint is written to attribute 18 (occupied heating setpoint) in hundredths of a degree.
-- **Unplugged dongle:** an unplugged USB dongle reopens by itself when it comes back (`core-system.md`).
+- **Unplugged dongle:** an unplugged USB dongle reopens by itself when it comes back, without a Core restart (`TapHome.IO.Ports`).
 
 ## Hidden or legacy interfaces
 

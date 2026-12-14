@@ -184,7 +184,6 @@ Read only the one you need:
   - Modbus timeouts, retries, register blocks, and when a value turns NaN
 
   Read it when a rule acts unexpectedly, a notification doesn't come, or a Modbus value shows NaN or errors spread across one slave's devices.
-- `references/core-system.md`, read from the Core's install package (systemd unit, scripts, watchdog): why the Core restarts or reboots on its own (watchdog, low memory, a clock jump over 120 s), the clock at boot, what a backup contains and when a restore is refused, clone and factory reset, the USB stick folders, serial port names, and the health check thresholds. Read it when the Core's uptime reset or the user asks about backups or a USB stick.
 - `references/device-errors.md`: every device error code with the text the app shows (Slovak and English), severities and specifiers, and which devices answer the error list request.
 - `references/reading.md`:
   - history, device logs and script values

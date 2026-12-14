@@ -65,7 +65,7 @@ The protocol schema (message classes, field numbers, enums) ships with the repos
 2. Set `modelDir`, then run `node probe/build-schema.mjs`. It prints which classes, enums and tags changed.
 3. Check the result with `node probe/version.mjs`, then record the new Core with `node probe/version.mjs accept`.
 
-Don't commit the decompiled folder. The client assembly (`TapHome.Client.Desktop.Wpf`) is worth decompiling too when you research a new write, because it shows exactly how the app builds each request. The Core's own software is .NET as well; the app carries its install package in `TapHome.Client.EmbededResources`, and decompiling it (`TapHome.Core.Lib`, `KeenModbus`) shows how rules and Modbus behave. The skill's `references/core-engine.md` sums that up, and `references/core-system.md` covers the package's scripts (restarts, backups, USB stick commands, clock).
+Don't commit the decompiled folder. The client assembly (`TapHome.Client.Desktop.Wpf`) is worth decompiling too when you research a new write, because it shows exactly how the app builds each request. The Core's own software is .NET as well; the app carries its install package in `TapHome.Client.EmbededResources`, and decompiling it (`TapHome.Core.Lib`, `KeenModbus`) shows how rules and Modbus behave. The skill's `references/core-engine.md` sums that up.
 
 `config.json`, `.session.json`, `out/` and `site-notes.md` are gitignored. Never commit them: `config.json` holds the credentials, `.session.json` holds the session id, and `out/` holds module passwords from the Core's configuration. The tools also write a random client id to `probe/device-id.txt` once, so the Core sees one stable client device.
 
