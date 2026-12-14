@@ -478,7 +478,7 @@ Daily buckets start at local midnight. The container format comes from `HistoryI
 - A rule that no longer exists is reported as `LastTriggerId -1`.
 
 **Script last-run values.**
-- `ObjectIdType` is Device, Ccu or Smartrule. `ScriptKey` is the name of the device property that holds the script, e.g. `ReadTemperatureScriptPacketParser`. Smart rules need no key.
+- `ObjectIdType` is Device, Ccu or SmartRule (enum `ObjectIdType`; also SmartRuleLimitingCondition, SmartRuleNotification). `ScriptKey` is the name of the device property that holds the script, e.g. `ReadTemperatureScriptPacketParser`. Smart rules need no key.
 - Values are `DataType`s. `SerializerValueTypeId` is `EDataTypeProtobuf`: 4 Double, 11 Bool, 13 String, …. A number sits in the low bytes of the int64 `SerializerValueBytes`, used as raw memory. Strings and objects come in `ProtoString`.
 - Step 0 holds the values before the run (left over from the previous one); the last step holds the values after it. For a Packet Parser weather station, for example, it shows the HTTP response JSON, the parsed value, and the result.
 
