@@ -55,6 +55,15 @@ The schema comes from a newer app, so it lists requests that a 2025.2 Core doesn
 - **92:** the system log (`MessageGetSystemLogRequest`, `MessageGetSystemLogFilesRequest`, `MessageDownloadSystemLogFilesRequest` + chunks)
 - **96:** firmware/update status (`MessageGetModulesFirmwareRequest`: ask each module with `MessageGetModuleInfoRequest` instead, as the app does on protocol 89; `MessageGetUpdateStatusRequest`, the push-update requests)
 - **97:** `MessageStartMeterFromZeroRequest` (the service settings' "Zmazať históriu a reštartovať od nuly"; the app offers it only on meters with a `Calibration` property)
+- **99–104** (added in app 2026.1.42766):
+  - 99: the quick action model; there are no handlers yet
+  - 100: KNX RGBW light (`KNXCcuConfig` device type `RgbwLight`)
+  - 101: `PIDOutput.MediumTrigger` / `FixedMedium`, the hot or cold medium of a PID output
+  - 102: one action for a blind, a slide and a slat together
+  - 103: **quick actions**: `MessageCreateUpdateQuickActionRequest`, `…Delete…`, `…Run…`, `…Execute…`, `…GetQuickActionLog…`, `…SetQuickActionPinGrant…` and `…GetQuickActionClientKey…`, the `QuickActionsUpdated` and `QuickActionLogAdded` broadcasts, and `QuickActionsVersion` in the reconnect
+  - 104: **cleaning mode** (`MessageSet/GetCleaningModeRequest`): the touches of bus panels are ignored for 1–30 min (default 5) so the panels can be wiped; it raises device error 382 `CleaningModeActive`
+
+  A quick action is a named list of actions that the Core stores and runs as one manual control, from the app, a widget, a shortcut or the cloud. It can ask for a PIN, which the Core checks. A 2025.2 Core has none of this.
 
 Requests that a protocol-89 Core knows but answers with nothing useful: the permission reads (`MessageGetUserPermissionsForDevicesRequest {DeviceIds}`, `…ForTriggersRequest {TriggerIds}`, `MessageGetGroupPermissionsForDeviceRequest {DeviceId}`, `MessageGetDefaultGroupPermissionsForDevicesRequest`, `MessageGetGroupPermissionsGeneralRequest`) all answered with empty lists on 2026-12-14 on a Core where nobody had per-user or per-group permissions set; they return only overrides, so empty means "defaults apply".
 

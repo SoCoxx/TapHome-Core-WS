@@ -55,7 +55,7 @@ After it, the Core pushes deltas.
 
 ## Schema and encoder (`probe/schema.mjs`)
 
-`loadSchema()` reads `schema/taphome-schema.json`: about 830 `[ProtoContract]` classes, the enums and the tag map. `build-schema.mjs` regenerates the file from a decompiled `TapHome.Core.Lib.Model`, using `buildSchema(modelDir)`. `makeDecoder` and `makeEncoder(schema, {strict})` turn bytes into named JSON and back. The encoder is byte-exact: all rule blobs and the full reconnect re-encode identically (`roundtrip.mjs`).
+`loadSchema()` reads `schema/taphome-schema.json`: about 1140 classes, the enums and the tag map. `build-schema.mjs` regenerates the file from a decompiled `TapHome.Core.Lib.Model`, using `buildSchema(modelDir)`. `makeDecoder` and `makeEncoder(schema, {strict})` turn bytes into named JSON and back. The encoder is byte-exact: all rule blobs and the full reconnect re-encode identically (`roundtrip.mjs`).
 
 The rules it follows (reproduce them in any new code):
 - **Root-first inheritance:** a subclass is written as its root class, with the subclass nested under the include tag. Decode from the root of the include chain, and give the JSON a `$type` to select the subclass.

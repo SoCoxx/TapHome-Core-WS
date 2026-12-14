@@ -205,7 +205,7 @@ There is no "list devices" request. The successful `MessageReconnectResponse` (s
 
 After that the Core pushes deltas: `MessageDeviceValueChangedBroadcast`, `MessageDeviceUpdatedBroadcast`, `MessageDeviceListUpdatedBroadcast` and the dashboard broadcasts.
 
-`probe/schema.mjs` decodes any message into named JSON, using the schema in `schema/taphome-schema.json`. The schema holds about 830 `[ProtoContract]` classes, 150 enums and the message tag map. `build-schema.mjs` builds it by parsing the decompiled `TapHome.Core.Lib.Model` sources. The rules it implements:
+`probe/schema.mjs` decodes any message into named JSON, using the schema in `schema/taphome-schema.json`. The schema holds about 1140 classes, 230 enums and the message tag map. `build-schema.mjs` builds it by parsing the decompiled `TapHome.Core.Lib.Model` sources. The rules it implements:
 - **Root-first inheritance:** a `GenericDevice` is written as `DeviceBase` fields, with the `GenericDevice` part nested under include tag 100. Always decode from the root of the `ProtoInclude` chain.
 - A collection used as a map value or a list element is wrapped in one more message (field 1).
 - Guid, DateTime and TimeSpan use the protobuf-net bcl encodings; enums decode to their names.
