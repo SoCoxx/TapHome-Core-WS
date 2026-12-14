@@ -77,7 +77,7 @@ Rule errors: `MessageGetTriggerErrorsRequest {TriggerId}`. In the reconnect, `Sm
 
 The request is `{"$type":"MessageGetScriptLastRunValuesRequest","LastRunId":{"ObjectIdType":"Device","ObjectId":<deviceId>,"ScriptKey":"ReadTemperatureScriptPacketParser"}}`.
 
-- **Keys:** `ScriptKey` is the device property that holds the script; see the device's `DeviceProperties` or `out/config/interfaces/…/*.txt`. For a smart rule use `{"ObjectIdType":"Smartrule","ObjectId":<ruleId>}` with no key. `Ccu` is the third object type.
+- **Keys:** `ScriptKey` is the device property that holds the script; see the device's `DeviceProperties` or `out/config/interfaces/…/*.txt`. For a smart rule use `{"ObjectIdType":"SmartRule","ObjectId":<ruleId>}` with no key (the enum is `ObjectIdType`: `Device`, `Ccu`, `SmartRule`, …; `Smartrule` is rejected by the encoder). The result shows each run, including the minute ticks of a rule with the clock as input, and `LastState` (the previous result) at step 0.
 - **Output:** the run time, the duration, the result, and each variable at each capture step. Step 0 holds the values before the run (left over from the previous one); the last step holds the values after it.
 
 - **Modbus module scripts** work the same (`"ScriptKey":"ReadScript"`). When a run throws, the last step holds `Exception` with `Line in script: N` and the exception type (e.g. `ModbusException` for a register the slave refuses).
