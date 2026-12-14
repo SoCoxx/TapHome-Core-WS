@@ -75,7 +75,7 @@ The tools below are the building blocks; use them for what the composite tools d
 |---|---|
 | First-time setup: salt into `config.json`, checked by a login; stores the session | `auth.mjs [dll]`, `auth.mjs status`, `auth.mjs logout` |
 | Full configuration (devices, rules, zones, dashboards) | `dump.mjs` → `out/reconnect.json`; `export.mjs` → `out/config/` (`devices.json`, `smartrules.txt`, `smartrules-by-device.json`, per-device JSON, scripts as `.txt`) |
-| Any single request, read-only by default | `ask.mjs '<json>'` (or `@file.json`). It refuses non-read requests unless `--write`. `DRY=1` encodes only; `WATCH=<s>` keeps listening; `RAW=1` prints raw JSON. It pretty-prints history points, device logs and script values |
+| Any single request, read-only by default | `ask.mjs '<json>'` (or `@file.json`). It refuses non-read requests unless `--write`, and a message newer than the Core's protocol (exit 4, see `references/reading.md`). `DRY=1` encodes only; `WATCH=<s>` keeps listening; `RAW=1` prints raw JSON. It pretty-prints history points, device logs and script values |
 | Switch or set a device | `control.mjs <deviceId> set <ValueLogType>=<value>`, or a raw action key (`switch true`, `push-button long`, `module-led-start`) |
 | Edit a smart rule | `rule-edit.mjs pull\|push\|restore <ruleId> [--send]` |
 | Create, rename or delete a rule (TEST names only) | `rules-write.mjs` |

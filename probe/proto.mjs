@@ -10,8 +10,10 @@ export function loadTagMap(msgDir) {
   const map = {};
   for (const m of readFileSync(join(msgDir, 'MessageBase.cs'), 'utf8').matchAll(/ProtoInclude\((\d+), typeof\((\w+)\)\)/g)) {
     const f = join(msgDir, m[2] + '.cs');
-    const t = existsSync(f) ? /MessageType\s*=>\s*MessageType\.(\w+)/.exec(readFileSync(f, 'utf8')) : null;
-    map[+m[1]] = { name: m[2], type: t ? TYPE[t[1]] : null };
+    const src = existsSync(f) ? readFileSync(f, 'utf8') : '';
+    const t = /MessageType\s*=>\s*MessageType\.(\w+)/.exec(src);
+    const minP = /MinProtocolVersion\s*=>\s*(\d+)/.exec(src); // the oldest Core protocol that knows this message
+    map[+m[1]] = { name: m[2], type: t ? TYPE[t[1]] : null, ...(minP ? { minProtocol: +minP[1] } : {}) };
   }
   return map;
 }

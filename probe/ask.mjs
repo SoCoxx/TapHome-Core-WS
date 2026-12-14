@@ -36,6 +36,13 @@ const frame = enc.message({ ...req, RequestsId: rid }, 'MessageBase');
 const back = dec.message(frame, 'MessageBase');
 console.log(`[request] ${req.$type} ${frame.length} bytes ${J(back)}`);
 if (!s) { console.log(`[dry] ${frame.toString('hex')}`); process.exit(0); }
+// a message newer than the Core's protocol gets no reply at all (a 20 s timeout): say so at once instead
+const minP = Object.values(tagMap).find((t) => t.name === req.$type)?.minProtocol ?? 0;
+const coreP = s.versions.live.protocolVersion;
+if (coreP && minP > coreP) {
+  console.log(`[unsupported] ${req.$type} needs Core protocol ${minP}; this Core speaks ${coreP}. Not sent.`);
+  s.close(); await new Promise((r) => setTimeout(r, 300)); process.exit(4);
+}
 if (!READ_ONLY.test(req.$type || '')) s.requireTested(req.$type);
 
 s.conn.sendBinary(frame);

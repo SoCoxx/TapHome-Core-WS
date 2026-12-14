@@ -50,17 +50,19 @@ Examples:
 
 ## Not available on protocol 89 (Core 2025.2)
 
-The schema comes from a newer app, so it lists requests that a 2025.2 Core doesn't know. The Core doesn't answer them, and `ask.mjs` times out after 20 s:
-- `MessageGetSmartRuleLogRequest`, the rule log (the app asks for it only from protocol 90)
-- `MessageGetSystemLogRequest` and `MessageGetSystemLogFilesRequest`
-- `MessageGetModulesFirmwareRequest` (all modules at once; ask each module with `MessageGetModuleInfoRequest` instead, as the app does on protocol 89), `MessageGetUpdateStatusRequest`, `MessageIsOperationBusyRequest`
-- `MessageGetDevicePropertiesRequest` (use the reconnect's `DeviceProperties`)
+The schema comes from a newer app, so it lists requests that a 2025.2 Core doesn't know. The Core doesn't answer them at all. Each message class declares the oldest protocol that knows it (`MinProtocolVersion`); `build-schema.mjs` keeps it as `minProtocol` in the schema's `tagMap`, and `ask.mjs` refuses such a request at once (`[unsupported] … needs Core protocol N`, exit code 4) instead of waiting 20 s. Newer than 89 in the 2026.1 model:
+- **90:** the rule log (`MessageGetSmartRuleLogRequest`, live `MessageSmartRuleLogSubscribeBroadcastRequest {SmartRuleId, LogLevel}`), `MessageGetDevicePropertiesRequest` (use the reconnect's `DeviceProperties`), `MessageIsOperationBusyRequest`, `MessageGetClientDevicesRequest` (the registered phones and PCs with `ServerClientDeviceId`, platform and last access), `MessageExecuteActions {Actions: [ActionModel]}` (runs action models directly, as the app's notification buttons do), and the per-device rule list (`MessageGetAffectingObjectsInfoResponse`, `MessageEditDeviceAffectingObjects`; see "Rules affecting a device")
+- **92:** the system log (`MessageGetSystemLogRequest`, `MessageGetSystemLogFilesRequest`, `MessageDownloadSystemLogFilesRequest` + chunks)
+- **96:** firmware/update status (`MessageGetModulesFirmwareRequest`: ask each module with `MessageGetModuleInfoRequest` instead, as the app does on protocol 89; `MessageGetUpdateStatusRequest`, the push-update requests)
+- **97:** `MessageStartMeterFromZeroRequest` (the service settings' "Zmazať históriu a reštartovať od nuly"; the app offers it only on meters with a `Calibration` property)
+
+Requests that a protocol-89 Core knows but answers with nothing useful: the permission reads (`MessageGetUserPermissionsForDevicesRequest {DeviceIds}`, `…ForTriggersRequest {TriggerIds}`, `MessageGetGroupPermissionsForDeviceRequest {DeviceId}`, `MessageGetDefaultGroupPermissionsForDevicesRequest`, `MessageGetGroupPermissionsGeneralRequest`) all answered with empty lists on 2026-12-14 on a Core where nobody had per-user or per-group permissions set; they return only overrides, so empty means "defaults apply".
 
 A request that is missing from a 2025.2 decompile (where it is: `site-notes.md`) won't work; check there first. `MessageGetUsedUdpPortsRequest` works (it lists e.g. a SIP door station's ports). `MessageGetUserPermissionsGeneralRequest` answers too, with an empty list.
 
 ## Rules affecting a device
 
-The request is `{"$type":"MessageGetAffectingObjectsInfoRequest","DeviceId":N}`. It returns `Actions {ruleId: {Status}}`, the same list as on the app's device page. Possible statuses:
+The request is `{"$type":"MessageGetAffectingObjectsInfoRequest","DeviceId":N}`. A protocol-89 Core answers with `MessageGetAffectingTriggersInfoResponse`: `Actions {ruleId: {TriggerId, Status, ActionParameters, ChangeOrigin}}`, the same list as on the app's device page. `ActionParameters` is the request the rule makes on this device right now (e.g. `Toggle SwitchState`, `ForceOneTimeOnly`) and `ChangeOrigin` what caused it (`Manual` for a button press); rules that requested nothing carry only the status. From protocol 90 the reply becomes `MessageGetAffectingObjectsInfoResponse` with per device `Priority`, `DisabledOnThisDevice` and `IsLimited`, and the app can then pause one rule on one output only ("Zakázať na tomto zariadení") and reorder priorities on the device page with `MessageEditDeviceAffectingObjects {EditedBasicAffectingInfos: {deviceId: [{AffectingObjectTypeId: 1 (SmartRule), AffectingObjectId, Priority, DisabledOnDevice}]}}`; neither exists on protocol 89. Possible statuses:
 - `NoInfo`
 - `Disabled`
 - `ShouldNotEvaluate`

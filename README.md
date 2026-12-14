@@ -132,7 +132,7 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 | `listen.mjs [seconds] [--log <device>…] [--errors] [--errors-of <device>…]` | session that prints what the Core broadcasts; `--log` subscribes to devices' logs (live, with origin and rule), `--errors` to Modbus device and rule errors, `--errors-of` to the errors of chosen devices (the device subscription fires when errors clear, not when they come back) |
 | `version.mjs [accept]` | is the Core the tested version (`schema/tested.json`), and does the schema fit it; `accept` records it as tested |
 | `roundtrip.mjs rules\|reconnect` | offline encoder check: decode, encode, compare bytes |
-| `build-schema.mjs [modelDir]` | regenerate `schema/taphome-schema.json` from a decompiled `TapHome.Core.Lib.Model` |
+| `build-schema.mjs [modelDir]` | regenerate `schema/taphome-schema.json` from a decompiled `TapHome.Core.Lib.Model`; each message tag keeps the class's `MinProtocolVersion` as `minProtocol`, and `ask.mjs` refuses a message the Core's protocol is too old for (exit 4) instead of waiting for a reply that never comes |
 
 Environment variables:
 - `MODE=cloud` logs in with the TapHome account.
