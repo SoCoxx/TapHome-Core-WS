@@ -24,6 +24,33 @@ TapHome Protocol interfaces speak the Integration protocol described in `interfa
 - **`SerializedParameters`** of a device is protobuf `TapHomeApiSlaveDeviceParameters`: field 1 `ExternalId`, field 2 `Description` (the app fills it with "name (zone)").
 - **`ExternalId` is the device's id in the REST TapHomeApi**: `getDevicesValues`, `setDeviceValue/<id>` and the webhook push all use it. It is **not** the Core's `DeviceId`. On the tested Core no API id was equal to its device's Core id. An API client's or webhook receiver's `deviceId` is an API id, so map it with `exposed.mjs` before looking the device up with `find.mjs`.
 
+### The REST API as the Core serves it (from the Core's source)
+
+`LocalTapHomeApiHttpController` in Core 2025.2.32396. The tested calls are below ("Tested: TEST devices on the TapHome API interface"). Not tested:
+- **Paths.** Both `/api/TapHomeApi/v1/` and `/api/cloudapi/v1/` reach the same handlers locally. Routes are case-insensitive.
+- **Token.** `?token=<guid>` or a header `Authorization: TapHome <guid>`. The header keeps the token out of URLs and logs.
+- **Endpoints, GET and POST:**
+  - `location`: shows whether the Core answers.
+  - `discovery`
+  - `getDeviceValue/<id>[?valueTypeId=]`; as POST `getDeviceValue` with `{deviceId, valueTypeId?}`
+  - `getOneDeviceValue/<id>?valueTypeId=`: **plain text**, one value, for simple integrations
+  - `getMultipleDevicesValues`: POST only, `{devices: [{deviceId, valueTypeId?}]}`
+  - `getAllDevicesValues`
+  - `setDeviceValue/<id>?valueTypeId=&value=`: up to four values in one call (`valueTypeId2`/`value2` … `valueTypeId4`/`value4`); as POST `setDeviceValue` with `{deviceId, values: [{valueTypeId, value}]}`
+
+  JSON property names are case-insensitive.
+- **Errors (HTTP):**
+  - 403: the device is not exposed (`DeviceNotExposed`), or the interface's local or cloud access is off (`InterfaceForbidden`, "Interface disabled"; `LocalAccessEnabled` / `CloudAccessEnabled` in `Parameter2`)
+  - 404: there is no API interface
+  - 400: no known value type was given ("No values specified to set!"), or a processing error
+  - 500: anything else
+- **Writes.** A set arrives at the device with origin `SlaveInterface`, which the device log shows. It goes through the same range and read-only checks as `discovery` lists (`ExposedDeviceChecker`; a variable's own read-only flag counts).
+- **Webhook timing.**
+  - Changes are collected per API id. Only the newest value of each value type is kept, and value types hidden from the API are left out.
+  - The batch is posted about 350 ms after the first change, then at most every 3 s while changes keep coming.
+  - One POST times out after 10 s. **A failed POST is not retried**: those changes are lost for the receiver. Only the Core log records them ("TapHome API send webhook", "webhook data stuck" when data waits over 5 s).
+- **Status pages.** `http://<core>/` (also `/index.html`) answers without a token with the location name, uptime and local time; tested 2026-12-14. The source also has `/localapilog`, a table of the last 30 API requests and webhook posts with their full URLs, but the tested Core answered 404 there.
+
 ### Modbus slave register map
 
 Per device the app shows this map from the device's start address `n` (`ModbusExposeDeviceSettingsPage`). Every device has its status in input register `n`:
