@@ -51,11 +51,22 @@ After it, the Core pushes deltas.
 | Device configuration (scripts, poll interval, IP, …) | `DeviceProperties`, string→string. Modbus examples: `ReadScript`, `InternalPollInterval`, `SlaveId`. Packet Parser examples: `ReadScriptPacketParser`, `IpAddress` |
 | Zones, categories, dashboards | `Dashboards[]` with `DashboardTypeId` 1 or 3 = zone, 2 or 4 = category, 0 = dashboard. The order is in `DashboardSets`. Deleted ones remain as tombstones (`DeletedOnTUtc`) |
 | History recording switched on | `Devices[].EnabledValueAggregations {ValueLogType: [aggregation]}` |
-| Built-in names like `${zone_livingRoom}` | translation keys; `export.mjs` resolves them with the `.resx` set as `translations` in `config.json` |
+| Built-in names like `${zone_livingRoom}` | translation keys; `export.mjs` resolves them with the `.resx` set as `translations` in `config.json`. The Core resolves them itself (`TapHome.Core.Translations`, 346 keys, 21 languages) in the Core's language (`CoreProperties.LanguageCode`, default `en`). It does so for the names in the REST API and its discovery (device, zone, category), for alarm notifications ("{0} triggered by {1}.", "Arming alarm in {countdown} seconds."), for hysteresis warnings and for export titles. A key it doesn't know shows as its tail (after the first `_`, without `device`/`name_`) |
 
 ## Schema and encoder (`probe/schema.mjs`)
 
 `loadSchema()` reads `schema/taphome-schema.json`: about 1140 classes, the enums and the tag map. `build-schema.mjs` regenerates the file from a decompiled `TapHome.Core.Lib.Model`, using `buildSchema(modelDir)`. `makeDecoder` and `makeEncoder(schema, {strict})` turn bytes into named JSON and back. The encoder is byte-exact: all rule blobs and the full reconnect re-encode identically (`roundtrip.mjs`).
+
+The schema was also checked against the Core's own generated serializer (`TapHome.Core.Lib.Model.Serializer` of Core 2025.2.32396, 708 types). Every field number and wire type the Core writes matches, once the app's renames are allowed for:
+- `*TriggerParameters` became `*SmartRuleParameters`
+- the versioned `…V1`/`…V10`–`V14` classes are what an older Core speaks
+
+The exceptions are internal or unused:
+- the value-history cache classes
+- `DeviceValueAggregationModel` field 3 (`DeviceIds`)
+- `DeviceValueEventHandlingStatus` field 10 (`AlreadyInvokedActionsFromTriggers`, never filled)
+
+The decoder lists an unknown field under `$unknown`. The Core also still has `MessageTapHomeProtocolConfigRequest`/`Response` (the config JSON of a `TapHomeProtocolCCU`), which the 2026.1 app no longer carries.
 
 The rules it follows (reproduce them in any new code):
 - **Root-first inheritance:** a subclass is written as its root class, with the subclass nested under the include tag. Decode from the root of the include chain, and give the JSON a `$type` to select the subclass.

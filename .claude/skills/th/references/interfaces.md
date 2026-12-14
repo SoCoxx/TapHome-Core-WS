@@ -475,6 +475,17 @@ Child devices and listener scripts: `mqtt.md` ("Add child devices with listener 
 
 The interface page refuses a new scan when the dongle's module limit is reached (service attribute `ZigBeeDongleDescription`).
 
+From the Core's source (`TapHome.Core.Plugin.ZigBee` on the ZigBeeNet stack in `TapHome.ZigBee.dll`):
+- **Hardware:** both the dongle and the TapHome Bus ZigBee module speak TI Z-Stack (the CC2531 ZNP protocol, the only driver in the stack). If `ZigBeeGatewayId` names a bus module, the Core uses it and ignores `Port`. A gateway module therefore needs no free serial port, only a place on the TapHome Bus.
+- **Pairing:** the network is open for joining for 60 s.
+- **Binding:** only for nodes whose manufacturer is eWeLink, Viessmann, XIAOMI or Computime, the Core binds whichever of the clusters 6, 257, 513, 1024, 1026, 1027, 1029, 1030 and 1280 they have, one after another, so the node reports on its own. The Core does not bind clusters for nodes from other manufacturers.
+- **Errors:**
+  - A failed command sets error 400 (`ZigBeeCommunicationError`) on the device, and the next successful one clears it.
+  - Battery below 20 % gives 401 (low), below 11 % gives 402 (critical).
+  - 403 (`ZigBeeNotInitilized`) is set on the interface and all its devices while the network isn't running, for example with neither a port nor a gateway set. When the stack itself fails, the error is 400 on every device instead.
+- **Thermostat:** the setpoint is written to attribute 18 (occupied heating setpoint) in hundredths of a degree.
+- **Unplugged dongle:** an unplugged USB dongle reopens by itself when it comes back (`core-system.md`).
+
 ## Hidden or legacy interfaces
 
 - `HttpApiCCU`: the HTTP API interface before the Packet Parser; offered only on Cores below protocol 66. `MessageHttpApiConfigRequest` is still the Packet Parser's config message.
