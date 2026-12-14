@@ -99,6 +99,10 @@ node probe/script-check.mjs out/config/interfaces                               
   - No member access on a function result: `NOW().SECOND` fails with "Unexpected character '.'". Assign first: `VAR t := NOW();` then `t.SECOND`. DateTime members: `TICKS` (ms), `YEAR`, `MONTH`, `DAY`, `DAYOFWEEK`, `DAYOFYEAR`, `HOUR`, `MINUTE`, `SECOND`, `MILLISECOND`.
   - `#` starts a comment, also after code on a line.
 
+## Running timers (`Timers`)
+
+A device that a timed action is driving right now (a PWM pulse, a hold with `DurationTimingParameters`, a fade) carries it in the reconnect's `Devices[].Timers`: `{DeviceTimerInformation: {<ValueTypeId>: {TimingParameters, Origin, SmartRuleId, UserId, ValueTypeId}}}`, and the Core broadcasts every start and end as `MessageDeviceTimersUpdatedBroadcast {DeviceId, DeviceTimerInformation}` (an empty list when it ends; `listen.mjs` prints both). Seen live 2026-12-14: a rule's "On, 60 s" showed `DurationMs` 60000, `Origin` App (pressed from the app), `SmartRuleId` of the rule; the end broadcast came 60 s after the start. The timer has no start time; the value's `ChangedOnTHUtc` is when it began. `find.mjs` and `why.mjs` print each timer as `timer SwitchState: PWM 20 s on / 1 s off ×1, rule …, started …, ends ~… (in N s)`, as of the tool's session start.
+
 ## Device status (`DeviceStatus`)
 
 A device's `DeviceStatus` value packs counts, as the app's `DeviceExtensions.GetErrorCount` reads them: bits 8–15 errors, 16–23 warnings, 24–31 infos, and the low byte a status code (0 = OK). So 256 = one error and 512 = two. `find.mjs` and `why.mjs` print it decoded, e.g. `DeviceStatus=256 (1 error)`. Packet Parser modules answer `MessageGetDeviceErrorsRequest` with ErrorCode 6, like Modbus modules; their children's status then usually comes from the module.

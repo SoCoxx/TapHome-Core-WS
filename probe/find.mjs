@@ -39,6 +39,7 @@ for (const q of queries) {
     console.log(`  ${String(x.ID).padStart(5)}  ${idx.name(x)}  [${x.Model}]${where ? `  ${where}` : ''}${x.IsIgnored ? '  (ignored)' : ''}`);
     const vals = idx.valuesLine(x, { since: true });
     if (vals) console.log(`         ${vals}`);
+    for (const t of idx.timerLines(x)) console.log(`         ${t}`);
     if (withRules) for (const r of roles(x.ID)) console.log(`         ${r.role.padEnd(9)} #${r.rule.Id} ${r.rule.Name}${r.rule.IsEnabled ? '' : '  (disabled)'}`);
   }
   if (devices.length > MAX) console.log(`  … ${devices.length - MAX} more, narrow the query`);

@@ -173,6 +173,15 @@ Cards, readers, links and the rest of access control: `access-control.md`.
 
 `WeekDay` bits follow .NET `DayOfWeek`: bit 0 = Sunday … bit 6 = Saturday (62 = Mon–Fri, 65 = weekend, 127 = all). **Never link plans to cards or readers** (`…WeekPlanAndCard…`); that changes who gets in.
 
+## Service actions of modules and devices
+
+Modules and devices can carry service actions: the buttons in the app's service settings ("Clear all alarms", "Reboot", "Set Date", …). Packet Parser devices define them in `ServiceActionsScriptsPacketParser`, Modbus devices in `ServiceActionsScripts`: a JSON list `[{ActionDefinition: {Name, NumericParameters: [{FriendlyName, Abbreviation, IsFloat, MinValue, MaxValue}], BoolParameters, EnumParameters}, Script}]`, where each parameter's `Abbreviation` is a variable in the script and `RETURN(…)` is the result the app shows. Check the list with `script-check.mjs` before setting it.
+
+1. **List:** `{"$type":"MessageGetAvailableServiceAttributesAndActionsRequest","ObjectIdTypeId":0,"ObjectId":<device>}` → `Actions [{Name, NumericParameters…}]` (read-only).
+2. **Run:** `{"$type":"MessageDeviceExecuteServiceActionRequest","ObjectIdTypeId":0,"ObjectId":<device>,"ActionRequest":{"Action":{"Name":"<name>"},"Parameters":[{"Abbreviation":"n","Value":1}]}}` (`--write`). The app sends the whole definition it listed; the name alone is enough. The reply `MessageDeviceExecuteServiceActionResponse {ObjectId, ActionResult: {Action, Result}}` carries the script's return value.
+
+Tested live 2026-12-14 on a TEST Packet Parser TCP module against `probe/packet-emu.mjs` (interface deleted afterwards): an action `SENDDATA("SW=" + n + "\n"); RETURN("n=" + n);` sent `SW=1\n` to the emulator at once and answered `Result "n=1"`. **The Core doesn't check the parameter range:** `n=5` with `MaxValue` 1 ran and sent `SW=5`; only the app's slider enforces it, so check `MinValue`/`MaxValue` yourself. An unknown action name answered without a `Result` and sent nothing. A real module's action acts on hardware (writes registers, reboots a device, updates its firmware), so each needs the user's explicit yes for that action; firmware-update actions fall under "never touch".
+
 ## Which changes the Core broadcasts to other clients
 
 Checked with `listen.mjs` in a second session. Clients stay in sync only for the broadcast changes; tell the user when the open app needs a reload.

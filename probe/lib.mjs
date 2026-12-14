@@ -192,6 +192,29 @@ export function makeIndex(conf, T = (s) => s) {
   }
   const valuesLine = (x, opts) => interesting(x).map((k) => valueText(x, k, opts)).join('  ');
 
+  // running timers (Device.Timers, e.g. a rule action "on for 60 s" or a PWM pulse), one line each:
+  // "timer SwitchState: PWM 20 s on / 1 s off ×1, rule #50 …, started 01:59:45, ends ~02:00:06 (in 12 s)".
+  // The timer has no start time of its own; the value's last change (when the timer set it) stands in for it.
+  function timerLines(x, now = Date.now()) {
+    const out = [];
+    for (const t of Object.values(x?.Timers?.DeviceTimerInformation || {})) {
+      const type = schema.enums.ValueLogType?.[t.ValueTypeId] ?? `value ${t.ValueTypeId}`;
+      const p = t.TimingParameters || {}, delay = p.DelayMs || 0, s = (ms) => `${+(ms / 1000).toFixed(1)} s`;
+      let what = p.$type?.replace(/TimingParameters$/, '') ?? '?', total = null;
+      if (p.$type === 'DurationTimingParameters') { total = delay + (p.DurationMs ?? 10000); what = `hold ${s(p.DurationMs ?? 10000)}`; }
+      else if (p.$type === 'PWMTimingParameters') {
+        const on = (p.PulseWidthMs || 0) * (p.PWMValue ?? 0), cycles = p.NumberOfCycles ?? 1;
+        what = `PWM ${s(on)} on / ${s((p.PulseWidthMs || 0) - on)} off ×${cycles < 0 ? '∞' : cycles}`;
+        if (cycles > 0) total = delay + (p.PulseWidthMs || 0) * cycles;
+      } else if (p.$type === 'FadeTimingParameters') what = `fade${p.AnimationDurationMs ? ` ${s(p.AnimationDurationMs)}` : ''}`;
+      const by = t.SmartRuleId ? ruleName(t.SmartRuleId, 40) : t.Origin ?? '';
+      const at = values(x)[type]?.at, end = at && total != null ? new Date(at.getTime() + total) : null;
+      out.push(`timer ${type}: ${what}${delay ? ` after ${s(delay)}` : ''}${by ? `, ${by}` : ''}`
+        + `${at ? `, started ${localTime(at).slice(11, 19)}` : ''}${end ? `, ends ~${localTime(end).slice(11, 19)} (${end > now ? `in ${Math.round((end - now) / 1000)} s` : 'overdue'})` : ''}`);
+    }
+    return out;
+  }
+
   // search: every word of the query must appear in the device's name, zone or category (no diacritics, any case)
   const haystack = (x) => fold(`${name(x)} ${groupName(x.ZoneId) ?? ''} ${groupName(x.CategoryId) ?? ''}`);
   function findDevices(q) {
@@ -223,7 +246,7 @@ export function makeIndex(conf, T = (s) => s) {
     throw ambiguous('rule', q, l, (r) => `#${r.Id}  ${r.Name}`);
   }
   const describeRule = makeRuleDescriber(devName);
-  return { conf, devById, dashById, rules, ruleById, byDevice, name, devName, ruleName, groupName, values, valueText, valuesLine,
+  return { conf, devById, dashById, rules, ruleById, byDevice, name, devName, ruleName, groupName, values, valueText, valuesLine, timerLines,
     findDevices, findRules, resolveDevice, resolveRule, describeRule, show };
 }
 

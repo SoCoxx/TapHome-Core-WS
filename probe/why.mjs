@@ -28,6 +28,7 @@ const where = [idx.groupName(dev.ZoneId), idx.groupName(dev.CategoryId)].filter(
 console.log(`${idx.devName(id)}  [${dev.Model}]${where ? `  ${where}` : ''}${dev.IsIgnored ? '  (ignored)' : ''}`);
 console.log(`  now: ${Object.keys(idx.values(dev)).filter((k) => k !== 'OperationMode' || idx.values(dev)[k].value === 1)
   .map((k) => idx.valueText(dev, k, { since: true })).join('  ') || '(no values)'}`);
+for (const t of idx.timerLines(dev)) console.log(`  ${t}`);
 const errs = await th.ask({ $type: 'MessageGetDeviceErrorsRequest', DeviceId: id });
 for (const e of errs?.DeviceErrors || []) console.log(`  error: ${errorLine(e, 'Device', idx)}`);
 

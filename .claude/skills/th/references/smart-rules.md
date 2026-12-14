@@ -45,7 +45,25 @@ A typical pattern: several rules drive the same output, each gated by a formula 
 ```
 
 - **Request `ActionType` values:** `On`, `Off`, `Toggle`, `SetValue` (with `Parameters.DoubleParameters.Value`), `PerformClick`, `NextValue`, ….
-- **`TimingParameters`** hold the PWM pulse, fade and delay.
+- **`TimingParameters`** hold the PWM pulse, fade and delay. Tested live 2026-12-14 on a TEST push button and switch:
+  - **"On for N seconds, then off"** is a single PWM cycle, as the app's own rules do it: `ActionType` `SetValue`, `TimingParameters {"$type":"PWMTimingParameters", PulseWidthMs: <on + off ms>, PWMValue: <on ms / PulseWidthMs>, NumberOfCycles: 1, OnParameters: {DoubleParameters: {Value: 1}}, OffParameters: {DoubleParameters: {Value: 0}}, DelayMs: 0}`, `ForceOneTimeOnly: true`. With 21000 ms and 20000/21000 the switch went on at the press and off exactly 20 s later (log: `[App] rule …`).
+  - **`DurationTimingParameters` does not switch back.** An `On` with `DurationMs` 60000 holds the request for 60 s and then releases it; the switch stayed on afterwards. Use it to hold a value against other rules for a while, not as a pulse.
+  - While a timed action runs, the device carries it in `Timers` (see reading.md, "Running timers").
+- **Push notification** (`ActionType` `NotifyAction`, from protocol 30 in most action lists, see below).
+
+### Push notifications (`NotifyAction`)
+
+On a protocol 89 Core the app writes `NotifyActionParametersV1` into an action list (`NotificationActionPageV1`); from protocol 90 it uses `NotifyActionParameters` (field `NotifyActionParameters`), which adds `ContentGenerator` Script with `TitleScript`/`MessageScript`. The V1 shape, tested live 2026-12-14:
+
+```json
+{ "ActionType": "NotifyAction", "Parameters": { "$type": "NotifyActionParametersV1", "Type": "notify",
+  "Title": "…", "Message": "…", "ReceiverUserIds": ["<user guid>"] } }
+```
+
+- **Receivers:** `ReceiverUserIds` (user ids from `MessageGetUsersListRequest`), `ReceiverGroupIds` (-1 users, -2 administrators, -3 service) and `ReceiverDeviceIds` (client devices). Leave empty lists out; protobuf-net doesn't send them, and the encoder's decode-back check fails otherwise. Address a test notification to the user's own account only.
+- **Delivery:** the notification reached the receiver's TapHome app (a Windows toast of the desktop app) within seconds, shown as `<location name>: <Title>` with `Message` below. The sending session (local admin, not a receiver) got no `MessagePushNotificationBroadcast`; that broadcast goes only to the receivers' sessions.
+- **Where the app offers it** (`AllowAddingNotifications`): Equation true/false, Switch, DailySchedule, MultiValueSwitch values, Access, DoorBell, AlarmState and DeviceStatusNotification lists, most from protocol 30.
+- **Tested:** an Equation rule (`Va > 5;`, TrueActions = one NotifyAction) sent it when the variable went 0 → 6; a DeviceStatusNotification rule (type 7, `DeviceStatusNotificationSmartRuleParametersV12` Version 12, `TriggerDeviceIds`, `ErrorActions`/`OkActions` each one NotifyAction) sent "error" when a TEST thermostat lost its sensor (`DeviceStatus` 256) and "ok" when the sensor was linked again. The app's V12 editor sets only the device list and the two action lists. This is how to get "tell me when module X fails": a DeviceStatusNotification rule on the module.
 - **When unsure,** copy from an existing rule in `out/config/smartrules/` that does something similar.
 
 Rule types seen so far:

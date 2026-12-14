@@ -50,7 +50,7 @@ Otherwise the action is a hold. In a "hold or one-time" list, an action without 
 
 | Type | Fields | App dialog |
 |---|---|---|
-| `DurationTimingParameters` (101) | `DurationMs` (default 10 000) | delay + duration: set the value after `DelayMs` for `DurationMs` |
+| `DurationTimingParameters` (101) | `DurationMs` (default 10 000) | delay + duration: set the value after `DelayMs` for `DurationMs`. Tested: the request is released at the end and the value stays (an `On` did not switch off); for on-then-off use one PWM cycle (`smart-rules.md`) |
 | `PWMTimingParameters` (100) | `PulseWidthMs`, `PWMValue` (0..1, the on share), `NumberOfCycles`, `OnParameters`, `OffParameters` | delay + on/off durations + cycles. A 400 ms single pulse is `PulseWidthMs` 400, `PWMValue` 0.5, `NumberOfCycles` 1 |
 | `FadeTimingParameters` (102) | `ChangePerSecond` or `AnimationDurationMs` | dimmers |
 
