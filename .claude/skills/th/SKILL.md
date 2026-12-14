@@ -178,6 +178,12 @@ Read only the one you need:
   - per-type notes from the editors
 
   Read it before designing or editing a rule of a type you haven't written before, and when a press or app command "does nothing".
+- `references/core-engine.md`, read from the Core's own source:
+  - how rules are evaluated, which rule wins an output, the default priority of each type
+  - one-time actions, and why a notification is sent once per rule state (plus the 10-per-hour throttle)
+  - Modbus timeouts, retries, register blocks, and when a value turns NaN
+
+  Read it when a rule acts unexpectedly, a notification doesn't come, or a Modbus value shows NaN or errors spread across one slave's devices.
 - `references/reading.md`:
   - history, device logs and script values
   - affecting rules and service attributes
