@@ -82,7 +82,7 @@ The tools below are the building blocks; use them for what the composite tools d
 | Create or update complete rules of any type, several at once, e.g. to swap priorities (TEST names only) | `rules-full.mjs <file.json> [--send]` (without `--send` it only checks the encoding) |
 | Create, rename or delete a virtual device or variable (TEST names only) | `devices-write.mjs` |
 | Media library | `media.mjs list\|get\|put\|delete` (put and delete: TEST names only) |
-| Check a script before sending it (parses it with the TapHome app's own engine, offline) | `script-check.mjs <file\|folder> [--vars a,b] [--eval]`; `out/config/interfaces` checks every exported script, service attributes and actions included |
+| Check a script before sending it (parses it with the TapHome app's own engine, offline) | `script-check.mjs <file\|folder> [--vars a,b] [--eval] [--rule]`; `out/config/interfaces` checks every exported script, service attributes and actions included; `--rule` for rule scripts and formulas, where `SLEEP` and `ADDERROR` are not allowed |
 | What an MQTT device really publishes (read-only subscriber on the Core's MQTT Broker) | `mqtt-sub.mjs [topicFilter] [seconds] [--host ip] [--full]` (see `references/mqtt.md`) |
 | Exposed devices: which device is API id N (the REST TapHomeApi, its clients and the webhook use API ids, not Core ids) | `exposed.mjs [query]` (read-only; never prints the token or the webhook URL; see `references/exposed-devices.md`) |
 | Access control: readers, cards, week plans, who came in | `access.mjs [days] [--log]` (read-only; see `references/access-control.md`) |
@@ -184,6 +184,7 @@ Read only the one you need:
   - Modbus timeouts, retries, register blocks, and when a value turns NaN
 
   Read it when a rule acts unexpectedly, a notification doesn't come, or a Modbus value shows NaN or errors spread across one slave's devices.
+- `references/device-errors.md`: every device error code with the text the app shows (Slovak and English), severities and specifiers, and which devices answer the error list request.
 - `references/reading.md`:
   - history, device logs and script values
   - affecting rules and service attributes

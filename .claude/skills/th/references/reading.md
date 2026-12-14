@@ -119,14 +119,14 @@ A device's `DeviceStatus` value packs counts, as the app's `DeviceExtensions.Get
   The Core keeps only the **last** failure per register, so the report shows recency, not frequency. The raw request is `MessageModbusRegistersInfoRequest {DeviceId: <ModbusModule id>}`. A Systemair SAVE VTC 700 module makes the Core throw a NullReferenceException there (a Core bug).
 
   **Frequency over time:** `node probe/modbus-watch.mjs [csv]` (read-only, runs until stopped; start it with `run_in_background`). Every 30 s it reads the register record above, and every 5 min the NaN entries in the logs of all Modbus child devices (which also covers modules whose register record fails). It appends each new failure to `out/modbus-watch.csv`: `time,slave,module,source,what,error,devices`, where `source` is `reg-read` or `log-NaN`. After a restart it skips events already in the CSV. To count failures per hour, group the `reg-read` rows by hour and slave, and count one event per (minute, slave, error), because one failed transaction marks every register it covers. Leave out slaves that are known to be unplugged.
-- **No device error log on Modbus:** `MessageGetDeviceErrorsRequest` on a Modbus module answers `ErrorCode 6` "Doesn't support new device errors". The failure sources are the register record and the device logs above.
+- **No device error log on Modbus:** `MessageGetDeviceErrorsRequest` on a Modbus module answers `ErrorCode 6` "Doesn't support new device errors". A Modbus child device answers the request with its list (tested 2026-12-14). The failure sources are the register record and the device logs above.
 - **TapHome Bus:**
   - All module uptimes: `MessageGetAllModulesInfoRequest {CcuId: <bus CCU>}`. The answer arrives as `MessageGetAllModulesUptimeBroadcast`, in ms.
   - Board revisions: `MessageGetModulesBoardHwRevisionRequest {ModuleIds}`.
   - Firmware version, board revision and architecture: the reply to `MessageGetModuleInfoRequest {ModuleId}` itself (`BoardSwVersion`, `BoardHwRevision`, `ArchitectureTypeId`, plus `CommunicationPort` and the bus statistics as JSON). `firmware.mjs` uses it (see bus-modules.md).
   - Voltages and temperature: `MessageGetModuleInfoRequest {ModuleId}` (one per module) also makes the module report `MessageGetModuleVccAndTemperatureBroadcast {DeviceId, Vcc mV, Temperature °C×100, Vcc24 mV}`. Modules don't reliably send these by themselves, so request them, and catch the broadcasts with `WATCH=<s>` or `listen.mjs`.
   - The module's service attributes also show reset flags and communication counters (CRC errors, timeouts).
-- **Device errors:** `MessageGetDeviceErrorsRequest {DeviceId}`.
+- **Device errors:** `MessageGetDeviceErrorsRequest {DeviceId}`. Codes, the app's texts and specifiers are in `device-errors.md`.
 - **Other:** current connections (`MessageGetCurrentConnectionsRequest`) and ports (`MessageGetUsedTcpPortsRequest`, `MessageGetAvailableCcuPortsRequest`).
 
 ## Settings pages
