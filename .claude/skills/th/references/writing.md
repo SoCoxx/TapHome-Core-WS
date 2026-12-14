@@ -173,6 +173,14 @@ Cards, readers, links and the rest of access control: `access-control.md`.
 
 `WeekDay` bits follow .NET `DayOfWeek`: bit 0 = Sunday … bit 6 = Saturday (62 = Mon–Fri, 65 = weekend, 127 = all). **Never link plans to cards or readers** (`…WeekPlanAndCard…`); that changes who gets in.
 
+## Scripts: what the Core's engine allows
+
+The Core and the app share one engine (`TapHome.Core.Lib.Formulas` in `TapHome.Core.Lib.Common`), so `script-check.mjs` parses a script exactly as the Core will. From the Core's source:
+- **`SLEEP(ms)`** is allowed only in interface scripts: Modbus and Packet Parser read, write, listener, initialize and service scripts. In smart rule scripts, Equation and Formula rules and formula limiting conditions it is a parse error ("SLEEP function not allowed in this context"). Check rule scripts with `script-check.mjs --rule`. The wait must be 0–10000 ms, otherwise it is a runtime error.
+- **A `WHILE` loop stops with an error after 1 000 000 iterations.**
+- **The Core accepts a script it can't parse.** The error shows up only when the Core builds the script, as a device error: 600 `FormulaParseError`, 601 `FormulaLiteralWrongArgument` or 602 `FormulaRuntimeException` (see `device-errors.md`). A rule script's error is listed with `MessageGetTriggerErrorsRequest` instead.
+- **`ADDERROR`, `ADDWARNING` and `ADDINFO`** (`ADDERROR(text)` or `ADDERROR(code, text)`) work only in interface scripts. They raise `Custom` (-1) device errors with the script's text, and the app shows `code` as the error's user error code. In rule scripts they are a parse error ("ADDERROR function not supported here"), which `--rule` catches too.
+
 ## Service actions of modules and devices
 
 Modules and devices can carry service actions: the buttons in the app's service settings ("Clear all alarms", "Reboot", "Set Date", …). Packet Parser devices define them in `ServiceActionsScriptsPacketParser`, Modbus devices in `ServiceActionsScripts`: a JSON list `[{ActionDefinition: {Name, NumericParameters: [{FriendlyName, Abbreviation, IsFloat, MinValue, MaxValue}], BoolParameters, EnumParameters}, Script}]`, where each parameter's `Abbreviation` is a variable in the script and `RETURN(…)` is the result the app shows. Check the list with `script-check.mjs` before setting it.

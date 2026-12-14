@@ -1,5 +1,6 @@
 // Parses TapHome scripts with the TapHome app's own formula engine (TapHome.Core.Lib.Common), the code the Core runs.
-// Usage: ScriptCheck <jobs.json>   jobs = [{ "file": "...", "vars": ["ModuleVar", ...], "eval": false }]
+// Usage: ScriptCheck <jobs.json>   jobs = [{ "file": "...", "vars": ["ModuleVar", ...], "eval": false, "rule": false }]
+// "rule": parse as a smart rule script (Script, Equation, Formula rules and limiting conditions), where SLEEP and ADDERROR are not allowed.
 // Prints one line per file: "OK <file>" (plus the variables it had to assume) or "FAIL <file>: line N: <message>".
 // Exit code 1 when any file fails. Run it through probe/script-check.mjs, which builds it and fills in module variables.
 using System.Reflection;
@@ -28,7 +29,7 @@ public class Stub : DispatchProxy {
   public static T Make<T>() => Create<T, Stub>();
 }
 
-public record Job(string file, string[] vars, bool eval);
+public record Job(string file, string[] vars, bool eval, bool rule);
 
 public static class Program {
   public static int Main(string[] args) {
@@ -44,8 +45,12 @@ public static class Program {
         Script s;
         for (int tries = 0; ; tries++) {
           try {
-            s = new Script(Stub.Make<IModbusLiteralDevice>(), new FormulaCustomErrorsCollector(), Stub.Make<IBaseDeviceManager>(),
-              Stub.Make<ICoreTimeProvider>(), text, null, new Dictionary<string, DataType>(), vars);
+            s = job.rule
+              // the Core builds rule scripts without SLEEP and without an error collector (so no ADDERROR/ADDWARNING/ADDINFO)
+              ? new Script(text, Stub.Make<IBaseDeviceManager>(), Stub.Make<ICoreTimeProvider>(), null,
+                  null, new Dictionary<string, DataType>(), vars, isSleepAllowed: false)
+              : new Script(Stub.Make<IModbusLiteralDevice>(), new FormulaCustomErrorsCollector(), Stub.Make<IBaseDeviceManager>(),
+                  Stub.Make<ICoreTimeProvider>(), text, null, new Dictionary<string, DataType>(), vars);
             break;
           } catch (FormulaParseException e) when (tries < 100 && e.Message.StartsWith("Unknown variable or constant '")) {
             // a device value (Mu, Le, St ...) or a module variable the caller didn't list: assume it and parse again

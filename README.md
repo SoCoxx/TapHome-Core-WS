@@ -116,7 +116,7 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 | `rules-full.mjs` | create or update complete smart rules of any type from JSON, several in one request (`TEST …` names only; dry run without `--send`) |
 | `devices-write.mjs` | create, rename and delete virtual devices and variables (`TEST …` names only) |
 | `media.mjs` | media library: list, download, upload and delete (`TEST …` names only) |
-| `script-check.mjs <file\|folder>` | parse TapHome scripts offline with the installed app's own formula engine, before sending them, including the service attribute and service action lists of an export; needs the .NET SDK 10+ (offline) |
+| `script-check.mjs <file\|folder>` | parse TapHome scripts offline with the installed app's own formula engine, before sending them, including the service attribute and service action lists of an export; `--rule` checks a smart rule script or formula, where the Core doesn't allow `SLEEP` or `ADDERROR`; needs the .NET SDK 10+ (offline) |
 | `template.mjs <file.xml> [Id=value …]` | turn a template from TapHome's public Modbus or Packet Parser template library into the config JSON the app sends when importing it: parameters filled in, `--prefix` for names, `--select` for devices (offline, sends nothing) |
 | `exposed.mjs [query]` | exposed-device interfaces and their devices, with each TapHome API id mapped to the device on the Core; never prints the token or the webhook URL (read-only) |
 | `access.mjs [days] [--log]` | access control overview: readers, cards and their flags, week plans, card–reader–plan links, the access log summed up (read-only) |

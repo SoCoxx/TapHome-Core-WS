@@ -2,7 +2,7 @@
 // The Core accepts any script (ErrorCode Ok) and only fails when it parses it: a module ReadScript that doesn't parse
 // stops the whole module, and all its devices go NaN with an error status. Run this on every script before sending it.
 //
-// Usage: node script-check.mjs <file|folder> [...] [--vars a,b] [--eval]
+// Usage: node script-check.mjs <file|folder> [...] [--vars a,b] [--eval] [--rule]
 //   file    a script as text; a folder is searched for *.txt (e.g. out/config/interfaces = every exported script)
 //   and for exported service scripts, *.Service<Attributes|Actions>….json: JSON lists of service attributes
 //   (ReadFormula) and service actions (Script, with their parameters' Abbreviation as variables), one check each,
@@ -10,6 +10,7 @@
 //   A file inside an exported module folder (out/config/interfaces/<interface>/<module>/) gets that module's variables
 //   from _module.json. Names the parser still doesn't know (device values like Mu, Le) are assumed and listed.
 //   --vars  more variable names to define;  --eval  also run the script (no I/O: Modbus registers read 0, HTTP fails)
+//   --rule  check as a smart rule script or formula, where the Core doesn't allow SLEEP (interface scripts do)
 // Needs the TapHome Windows app (found as for auth.mjs) and the .NET SDK (10 or newer). The checker is built once per
 // app version into out/script-check/<version>/. Exit code 1 when a script fails to parse.
 import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -23,7 +24,8 @@ const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; };
 const extra = (opt('--vars') || '').split(',').filter(Boolean);
 const evalIt = args.includes('--eval') ? (args.splice(args.indexOf('--eval'), 1), true) : false;
-if (!args.length) { console.error('usage: node script-check.mjs <file|folder> [...] [--vars a,b] [--eval]'); process.exit(2); }
+const rule = args.includes('--rule') ? (args.splice(args.indexOf('--rule'), 1), true) : false;
+if (!args.length) { console.error('usage: node script-check.mjs <file|folder> [...] [--vars a,b] [--eval] [--rule]'); process.exit(2); }
 
 let appDir;
 try { appDir = loadConfig().appDir; } catch { /* no config.json: the Store app is still found */ }
@@ -32,7 +34,9 @@ if (!dll) { console.error('TapHome app not found: install "TapHome" from the Mic
 const version = basename(dirname(dirname(dll))).match(/_(\d+\.\d+\.\d+)/)?.[1] || 'app';
 const outDir = join(REPO, 'out', 'script-check', version);
 const exe = join(outDir, process.platform === 'win32' ? 'ScriptCheck.exe' : 'ScriptCheck');
-if (!existsSync(exe)) {
+// rebuild when the checker's source is newer than the build (e.g. after a pull)
+const src = join(REPO, 'tools', 'script-check', 'Program.cs');
+if (!existsSync(exe) || statSync(src).mtimeMs > statSync(exe).mtimeMs) {
   console.error(`[script-check] building the checker against ${dirname(dll)} ...`);
   try {
     execFileSync('dotnet', ['build', join(REPO, 'tools', 'script-check', 'ScriptCheck.csproj'), '-c', 'Release', '-o', outDir,
@@ -57,7 +61,7 @@ const moduleVars = (file) => {
     return JSON.parse(p.CustomVariables || p.ModuleVariables || '[]').map((v) => v.Name);
   } catch { return []; }
 };
-const jobs = files.map((file) => ({ file, vars: [...moduleVars(file), ...extra], eval: evalIt }));
+const jobs = files.map((file) => ({ file, vars: [...moduleVars(file), ...extra], eval: evalIt, rule }));
 const tmpDir = join(REPO, 'out', 'script-check', 'service');
 mkdirSync(tmpDir, { recursive: true });
 // service scripts: each entry goes to its own temp file; `labels` maps it back to <file>#<name> in the output
