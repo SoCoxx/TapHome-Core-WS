@@ -1,6 +1,6 @@
 # How the Core works inside (from its source)
 
-Read from the decompiled Core 2025.2.32396 (protocol 89): `IftttManager`, `TriggerList2`, `Triggers2/*`, `Actions2/*`, `TriggerChangeState` for rules; `TapHome.Core.Plugin.Modbus*` and `KeenModbus.dll` for Modbus. These are code facts, not live tests, unless a line says "tested". Use them to explain why a rule did or didn't act and what a Modbus error on a device means. Live behaviour that was verified is in `smart-rules.md` ("How the Core decides an output") and `rule-types.md`.
+Read from the decompiled Core 2025.2.32396 (protocol 89): `IftttManager`, `TriggerList2`, `Triggers2/*`, `Actions2/*`, `TriggerChangeState` for rules; `TapHome.Core.Plugin.Modbus*` and `KeenModbus.dll` for Modbus; `TapHome.Core.Plugin.TapHomeBus` and `TapHomeBus.Lib` for the TapHome Bus. These are code facts, not live tests, unless a line says "tested". Use them to explain why a rule did or didn't act and what a Modbus error on a device means. Live behaviour that was verified is in `smart-rules.md` ("How the Core decides an output") and `rule-types.md`.
 
 ## Rule engine
 
@@ -119,3 +119,27 @@ This matches what was seen live: a second Switch rule on the same output got 41 
   - Suppose a slave answers after the timeout, and its late reply is still on the line when the next request goes out. If that reply is an exception frame with a valid CRC, it is counted as the answer of the device that was polled next.
   - Errors can then show on a slave that never sent them. This matters on a bus with intermittent timeouts.
 - **What `modbus-health.mjs` shows.** It shows each register's last successful and last failed transaction (`reading.md`). Those are the per-register records described above.
+
+## TapHome Bus (`TapHome.Core.Plugin.TapHomeBus`, `TapHomeBus.Lib`)
+
+The Core's own RS-485 bus, separate from Modbus. One job thread per serial port polls its modules round-robin at 115200 baud. Read it to explain a bus module that drops out and comes back.
+
+### Timing and retries
+
+- **Read timeout and retries per request kind:** `GetStatus` (the round-robin poll) 35 ms, up to 3 tries; a normal command 400 ms, up to 5 tries; `ResetModule` 400 ms, 1 try; a ZC3 file operation 4000 ms, 3 tries.
+- **A CRC error or address mismatch is repeated** within those tries; a `RequestCRCErrorRepeat` from the slave triggers a resend. Only a confirmed valid reply ends the loop.
+- **One response per request**: the transport reads exactly the expected frame, checks source address and CRC, and counts a late/foreign reply as a mismatch.
+
+### When a module is "not responding"
+
+- A module is treated as **not responding after 10 timeouts since its last response** (`TimeoutsSinceLastResponse >= 10`). In the round-robin it is then skipped and only retried once its back-off has elapsed.
+- **Two back-offs, both double on failure and reset to the start on the first success:**
+  - timeout back-off **500 ms → 60 s** (how long to wait before polling a timing-out module again),
+  - re-init back-off **3 s → 180 s** (+ a small random jitter; how long before trying to re-add a module that fell off the bus).
+- This is why a module that recovers can take minutes to reappear, not seconds: the Core is waiting out a grown back-off, not failing. A module stuck at the max back-off is reported as unreachable and its out-of-order packets are dropped with a log line.
+- The device carries `ModuleCommunicationError` (severity Error) the whole time it is in `CommunicationDataLostOccur`; the error clears when a valid reply arrives.
+
+### What happens on recovery
+
+- When a module's status goes back to Ok after a data-lost, the bus raises `ModuleNeedCurrentValues`, and the Core **re-sends that module's current output values** (`SendCurrentValuesToModule` for each of its output devices). So outputs are re-applied to the module after it restarts, without any rule having to fire. A module restart also surfaces as the `ModuleWasRestarted` warning (bus error code 254).
+- A serial port that disappears and comes back (USB dongle) reopens by itself; the modules behind it re-init through the back-off above.

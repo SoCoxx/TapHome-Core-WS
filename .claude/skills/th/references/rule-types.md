@@ -396,6 +396,14 @@ No editor page in the app (old or internal type).
 - 4 `DoubleClickActions`: List<ActionModel> (one-time only)
 - 5 `TrippleClickActions`: List<ActionModel> (one-time only)
 
+**What the button reports (from the bus plugin, `TapHomeBusPushButton`).** The press is detected on the module, not timed by the rule. The device's `ButtonPressed` value carries the kind: **1 = click, 2 = long-press start, 3 = double-click, 4 = triple-click**; `ButtonHeldState` is `1` while the button is held and `0` on release. A rule's `PushActions`/`LongPushActions`/… fire off these. Long-press, double- and triple-click must each be enabled on the button (`SupportLongPress`/`SupportDoubleClick`/`SupportTrippleClick`), otherwise that event is never produced.
+
+**Timing (configured per button, `PushButtonTimingExt`).** The module uses these thresholds, so they decide how long the user must hold or how fast they must click:
+- **Long-press duration:** mechanical buttons — `Default` 400 ms, `Longer` 750 ms, `Longest` 1000 ms; touch buttons — 350 / 700 / 1000 ms.
+- **Click speed** (min click length / max pause between multi-clicks): mechanical — `Default` 20/150 ms, `Slower` 20/275 ms, `Slowest` 25/400 ms; touch — 5/150, 5/275, 5/400 ms.
+
+Both are device properties (`LongPressDuration`, `ClickSpeed`), not rule fields. A long-press that "does nothing" is often the button at `Default` 400 ms while the user expected longer, or long-press not enabled on that input.
+
 ### 28 ReduceHeatingTrigger — „Znížiť kúrenie / chladenie, keď je otvorené okno“
 `ReduceHeatingTriggerParameters`
 
@@ -422,6 +430,8 @@ No editor page in the app (old or internal type).
 
 ### 31 SunEventTrigger — „Východ / západ slnka“
 No editor page in the app (old or internal type).
+
+**How sunrise/sunset is computed (Core, `NoaaAstronomicalAlgorithms`).** This drives this trigger, blinds-according-to-sun (type 3) and the sun virtual variables (sun up/down, azimuth, elevation). The Core uses the NOAA algorithm with the standard zenith **90.833°** (includes atmospheric refraction and the sun's radius), from the latitude/longitude in `CoreProperties`. "Sun up" means the current time is between that day's sunrise and sunset. There is no civil/nautical/astronomical twilight option — it is the ordinary visible sunrise/sunset. A wrong Core location or clock shifts every sun-based rule.
 
 ### 32 SwitchTrigger — „Vykonaj akcie pri zapnutí / vypnutí“
 `SwitchTriggerParameters`

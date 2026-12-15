@@ -29,7 +29,7 @@ The request is `MessageDeviceValueHistoryDataRequest {DeviceId, ValueTypeId, Val
 
 ## Device log (the app's "show all logs")
 
-The request is `{"$type":"MessageGetDeviceLogRequest","DeviceId":N}` and returns the last ~40 changes. Each line shows:
+The request is `{"$type":"MessageGetDeviceLogRequest","DeviceId":N}` and returns the device's recent changes. The log is a **ring buffer of 40 entries** per device (fixed in the Core), so only the last 40 changes exist — older ones are gone (history, not the log, is the long record). It is kept **only for devices with an actor value type** (`SwitchState`, `MultiValueSwitchState`, blinds, analog/dimmer output, Hue/colour, `TemperatureSetPoint`, `OperationMode`, `AlarmMode`, `VariableState`, `ButtonPressed`, `ManualTimeout`, …); a pure sensor (temperature, humidity) has **no device log**, only history. The buffer is written to the database every 30 minutes and on a clean Core shutdown, so it **survives a restart** (it is not RAM-only). Each line shows:
 - the local time
 - the values (`SwitchState=1`)
 - the origin `[Manual|App|SmartRule|Startup|Time|…]`

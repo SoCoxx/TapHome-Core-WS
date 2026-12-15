@@ -50,6 +50,7 @@ TapHome Protocol interfaces speak the Integration protocol described in `interfa
   - The batch is posted about 350 ms after the first change, then at most every 3 s while changes keep coming.
   - One POST times out after 10 s. **A failed POST is not retried**: those changes are lost for the receiver. Only the Core log records them ("TapHome API send webhook", "webhook data stuck" when data waits over 5 s).
 - **Status pages.** `http://<core>/` (also `/index.html`) answers without a token with the location name, uptime and local time; tested 2026-12-14. The source also has `/localapilog`, a table of the last 30 API requests and webhook posts with their full URLs, but the tested Core answered 404 there.
+- **`/debug/*` is loopback-only.** The Core registers a `DebugHttpController` with routes such as `device/{id}/command/{cmd}`, `ccu/{id}/command/{cmd}`, `dvh/*` (history save/replace/time-delete), `dvm/save`, `gc/*`, `threadpool/status` and `user/addsupport`. Every one of them calls `IsLocalRequest(uri)` = `uri.IsLoopback` first and returns **403 to anything not from the Core itself**. So none of it is reachable from the LAN or usable through these WS tools — don't try. (`user/addsupport` adds TapHome's support account with Admin+Service; it too is loopback-only.)
 
 ### Modbus slave register map
 

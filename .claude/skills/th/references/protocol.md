@@ -33,6 +33,12 @@
 - It is sent as `hex(SHA512(SHA512(secret + salt)))` (`P.passwordHash`). The salt is `passwordSalt` in `config.json`.
 - `probe/device-id.txt` (gitignored) keeps one stable client device id.
 
+**How the Core handles a bad login/reconnect (`UserCommunicationContext.Authentify`).**
+- A wrong password or unknown login gets a `MessageLoginResponse` with a `LoginResult` (1 Ok, 2 WrongPassword, 3 WrongLogin, 4 WrongAuthToken, 5 Deleted, 6 AppTooOld), then the Core closes the socket after a 1.5 s delay (`Invalid message received (a1)`).
+- There is **no account lockout** for a local user: the only brake is that every auth attempt is serialized through a semaphore (one for local connections, one for cloud) and followed by `Thread.Sleep(1500)`. So failed attempts are rate-limited to roughly one per 1.5 s, not blocked. The skill's "repeated failed logins may lock the user" caution applies at most to a **cloud** account on TapHome's side, not to the local `admin`. Still don't hammer it in a loop.
+- **Reconnect does not check the `SessionId` value.** `CheckSession` looks up a session only by `(login, clientDeviceId)` — any existing session row for that client device passes; the GUID in the request is not compared. The results are `ReconnectResult` 1 Ok, 2 WrongSession, 3 TooManyConnections, 4 FaultyStorageClient (retry with the Core's `DbHash`), 5 RemoteAccessDisabled, 6 AppTooOld, 8 WrongLocationId.
+- **Remote access:** if the user has `RemoteAccess` off and the connection is not local (came through the cloud tunnel), the reconnect is refused with `RemoteAccessDisabled`. A local LAN connection is never refused for this.
+
 There is no "list devices" request: the reconnect response *is* the configuration. It contains:
 - `Ccus` (interfaces)
 - `Devices`, with `DeviceProperties`, current values and aggregations
