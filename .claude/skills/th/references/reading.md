@@ -27,6 +27,39 @@ The request is `MessageDeviceValueHistoryDataRequest {DeviceId, ValueTypeId, Val
 - **Values:** on/off values (SwitchState) come back as bits and temperatures as scaled ints; `ask.mjs` expands them all into `[utc, value]`. An int below -8000000 means NaN.
 - **Recording:** a new point is stored when the value changes. `LastHistoryCloudFlushOnTUtc` in the reply shows when the Core last pushed data to the cloud.
 
+## Meters (the app's energy page)
+
+Consumption per day, week, month or year is not computed from the meter reading. It comes from **`SumOrIntegral` statistics** of the meter's consumption value, the same ones the app's meter page uses (`CommonHelpers.Meter`, `MeterSectionViewModel`).
+
+**Meter kinds** (`MeterKind`): the consumption and demand value of each.
+
+| Kind | Device interfaces | Consumption | Demand |
+|---|---|---|---|
+| Electricity | `ElectricityMeter`, group `ElectricityMeterGroup` | `ElectricityConsumption` (kWh) | `ElectricityPower` |
+| Water | `WaterMeter`, `WaterMeterGroup` | `WaterConsumption` | `WaterDemand` |
+| Gas, energy | `GasMeter` | `GasConsumptionW` (kWh) | `GasDemandW` |
+| Gas, volume | `GasMeter` | `GasConsumption` (m³) | `GasDemand` |
+
+Only electricity has export: a negative value counts as export, not consumption.
+
+**Which tabs the app shows.** Each tab needs `SumOrIntegral` / `CurrentPeriod` statistics in the device's `EnabledValueAggregations`: a total for the tab's period, and bars with history recording on.
+
+| Tab | Total | Bars | Comparison with the same moment of the previous period |
+|---|---|---|---|
+| Day | `Period1D` | `Period1H` | `Period15Min`, else `Period1H` |
+| Week | `Period1W` | `Period1D` | `Period1H`, else `Period1D` |
+| Month | `Period1M` | `Period1D` | `Period1H`, else `Period1D` |
+| Year | `Period1Y` | `Period1M` | `Period1D`, else `Period1M` |
+
+A tab whose total is missing is left out. The Day tab is the exception: it is shown with bars only. A statistic below the value's `MinSupportedPeriod` doesn't count.
+
+**Reading it:**
+- **This period so far:** the reconnect's `AggregatedValues[<value>]` under the key `(5 << 16) | (2 << 8) | period` (SumOrIntegral, CurrentPeriod). So 328222 is the current hour, 328237 today, 328252 this week, 328257 this month, 328267 this year and 328447 all time (`PeriodAllTime` 255, since recording began; it differs from the meter's own reading).
+- **Earlier periods:** `history.mjs <meter> ElectricityConsumption --days 7 --agg 1d --fn SumOrIntegral` gives one sum per day; `--agg 1h` per hour, `--agg 1m` per month. The Core keeps hours for about 8 days, days and months for a year; `--cloud` adds older ones.
+- Tested live on 2026-12-15 on a Packet Parser electricity meter with 1-hour and 1-day sums recorded: three daily sums came back, and `AggregatedValues` held today's, this year's and the all-time sum.
+
+**Groups and the rest.** A meter with child meters (`ChildDeviceIds`) shows each child's share. If the parent measures itself (any meter that is not a group), the app adds a rest: the parent's value minus the sum of the children (`MeterLevel.GetRest`), rounded to the precision of the inputs. It shows the rest only above 3 % of the absolute total, and hides it again below 2 %. A group (`…MeterGroup`) has no rest; its total is the sum of its children.
+
 ## Device log (the app's "show all logs")
 
 The request is `{"$type":"MessageGetDeviceLogRequest","DeviceId":N}` and returns the device's recent changes. The log is a **ring buffer of 40 entries** per device (fixed in the Core), so only the last 40 changes exist — older ones are gone (history, not the log, is the long record). It is kept **only for devices with an actor value type** (`SwitchState`, `MultiValueSwitchState`, blinds, analog/dimmer output, Hue/colour, `TemperatureSetPoint`, `OperationMode`, `AlarmMode`, `VariableState`, `ButtonPressed`, `ManualTimeout`, …); a pure sensor (temperature, humidity) has **no device log**, only history. The buffer is written to the database every 30 minutes and on a clean Core shutdown, so it **survives a restart** (it is not RAM-only). Each line shows:
@@ -137,6 +170,27 @@ A device's `DeviceStatus` value packs counts, as the app's `DeviceExtensions.Get
   - The module's service attributes also show reset flags and communication counters (CRC errors, timeouts).
 - **Device errors:** `MessageGetDeviceErrorsRequest {DeviceId}`. Codes, the app's texts and specifiers are in `device-errors.md`.
 - **Other:** current connections (`MessageGetCurrentConnectionsRequest`) and ports (`MessageGetUsedTcpPortsRequest`, `MessageGetAvailableCcuPortsRequest`).
+
+## IP scanner (the app's „IP skener“)
+
+The Core can list the devices on its own LAN: IP address, DNS names and MAC address. It helps to find what IP a camera, a Modbus TCP slave or an HTTP device has. The app offers it in the settings and in its IP address picker, to a service user, on protocol 67 or newer. Compiled from the app and the Core's source (`IpScanner`); **not tried live**. It changes no configuration, but it sends a ping to every address of the subnet and mDNS queries, and `ask.mjs` treats the long-running task request as a write: agree on it with the user first.
+
+**Request:** a long-running task, like the device scan in `interfaces.md`:
+
+```
+{"$type":"MessageLongRunningTaskRequest","TaskId":"<new guid>","Parameters":{"$type":"IpScanTaskRequestParameters"}}
+```
+
+**What the Core does:**
+- It takes its own IP address and subnet mask and pings every host of that range, 2 at a time with a 500 ms timeout. A /24 network takes about a minute.
+- In parallel it browses mDNS (all services, then their SRV and A/AAAA records). Each host that answers a ping gets a reverse DNS lookup (up to 10 s).
+- At the end it takes the MAC addresses from its ARP table. The scan lasts at least 60 s. A second scan while one is running is refused with `ErrorCode` 14 ("Scan is already in progress").
+- `MessageLongRunningTaskCancelRequest {TaskId}` stops it; the Core then still sends what it found.
+
+**Replies:**
+- Every second a `MessageLongRunningTaskProgress` arrives with `IpScanTaskResponseParameters {Results: [{IpAddress, DnsNames, MacAddress, Vendor, ClientName}]}`.
+- **Each progress message carries only the hosts that are new or changed since the last one**, not the full list. The final `MessageLongRunningTaskResponse` holds only the last batch. Merge all of them by `IpAddress`: a host can come again later with a DNS name added.
+- `MacAddress` is empty for hosts missing from the Core's ARP table (the Core's own address, for example). `Vendor` and `ClientName` stay empty from a 2025.2 Core. The app fills `Vendor` itself from the MAC address prefix, with a vendor table built into the app.
 
 ## Settings pages
 

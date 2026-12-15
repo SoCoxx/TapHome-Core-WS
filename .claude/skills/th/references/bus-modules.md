@@ -71,6 +71,7 @@ The configuration was identical afterwards. Any module with devices in use needs
 | Reset statistics | `MessageAllModulesResetStatisticsRequest {CcuId}` | not tried |
 | Blind / presence calibration | `MessageTapHomeBusBlindStartSoftwareCalibrationRequest`; presence calibration runs as a long-running task | **don't**: physically moves blinds |
 | Firmware version and available update | `node probe/firmware.mjs [module]` (below) | read-only, tested |
+| Live measured data (presence, push-button, Dim4 and KNX modules) | `MessageGetModuleDiagnosticsDataRequest` (below) | read-only, not tried (from the sources) |
 | Firmware update | `MessageUpdateModuleFirmwareRequest` (chunked) | **never** |
 | Replace a module | client `TapHomeBusModuleReplacePage` (moves terminal devices and port sensors by serial) | not tried |
 
@@ -94,3 +95,27 @@ The rules come from the TapHome cloud; the installed app has none built in any m
 Tested on 2026-12-13 against the app's page: the same 21 modules, versions and answer ("Najnovšia verzia" for all). An offline check with lower versions gave the step-by-step path the rules define: LEDOC12 GD 62 → 66 first, since 67 and later need at least 65, and version 64 is on the toxic list.
 
 Installing firmware (`MessageUpdateModuleFirmwareRequest`, chunked, with `MessageUpdateProgressBroadcast`) stays **never**.
+
+## Diagnostic data of a module (the app's "Spustiť diagnostiku")
+
+Some modules record their raw measurements in a buffer: the radar and PIR channels of a presence module, the raw touch values of a push-button module, the mains measurements of a Dim4. The app's service page of such a module has a diagnostics button that shows them live in a chart window and saves them to a CSV file. Compiled from the app (`TapHomeBusModuleConfigurationPage`) and the Core's source; **not tried live**, because a DO12 answers only "Module does not support diagnostics data".
+
+**Request:** `{"$type":"MessageGetModuleDiagnosticsDataRequest","ModuleId":<module>,"IncludeMetaData":true}` → `MessageGetModuleDiagnosticsDataResponse {MetaData: string, Data: {rowIndex: [int, …]}}`. Protocol 84 or newer.
+
+**Which modules answer.** The Core answers only when the module reports the `ModuleDiagnostics` feature; otherwise the reply is `MessageGenericResponse` with "Module does not support diagnostics data" ("Module not found" for a non-bus device). The app offers the button only to a service user, and only for:
+- the presence module (any firmware)
+- touch push-button modules with firmware above 20, other push-button modules above 36
+- `TapHomeBusDim4Module…` above 74
+- the KNX module above 76. On a 2025.2 Core the KNX module has no data of its own (the reply is empty); its report needs a newer Core.
+
+**Reading drains the buffer.** Each request reads the module over the bus and returns what has collected since the previous request, then clears it. A tool that polls a module while the app shows its diagnostics takes data away from the app, and the other way round. The app polls every 1.5 s, asks for `IncludeMetaData` only in the first request, and stops by itself after 5 minutes without data. Stopping sends nothing to the Core.
+
+**`MetaData`** is a JSON header (`Version` 1, `Time`, plus module settings) and, after `\r\n`, the CSV column names. `Data` holds one row per sample; the first column is the module's time in ms (its tick × 5):
+
+| Module | Header | Columns |
+|---|---|---|
+| Presence | `AlarmSettings`, `PresenceSettings`, `MotionSettings`, `MaxRadarChannel`, `RadarNoiseLevels` | `timestamp;r0…r15` (radar channels), `pir`, radar and PIR final state, `alarm;motion;presence` (0/1), the radar channel that triggered each of them, PIR triggered states, the triggering radar channel |
+| Push-button (5 or 6 buttons, touch or not) | `ButtonTslDescription` per button: `DetectInTh`, `DetectOutTh`, `CalibTh` and the button's `SensitivityModification` | `timestamp;raw0…rawN;state0…stateN` (signed raw touch value, 4-bit state) |
+| Dim4 | none besides `Version`, `Time` | `timestamp;length;period`, one row per 10 ms sample |
+
+The app writes the rows `;`-separated under the header to `%LOCALAPPDATA%\TapHome\Diag\diag_<serial>_<time>`. For a KNX module it reads that file back as a report (`KnxDiagReport`): gaps longer than 2 s, restarts (at least 3 counters dropping at once), state changes and counter increments.

@@ -170,7 +170,7 @@ Read only the one you need:
 - `references/protocol.md`: connection, framing, auth, encoder rules and gotchas (Node's built-in WebSocket fails; use `rawws.mjs`).
 - `references/smart-rules.md`: `TriggerModel` fields, limiting conditions, action shapes, rule types, and details of writing and editing rules.
 - `references/rule-types.md`, compiled from the decompiled app:
-  - every rule type with its id, the Slovak name the app shows, and its fields and defaults
+  - every rule type with its id, the Slovak name the app shows, and its fields and defaults, including types 46–54 of Core 2026.1 (Podmienka, Plánovač, Energetický manažér, Ovládač svetiel, Oneskorenie, PID regulátor, …) and the parameter versions a protocol-89 Core refuses
   - hold vs one-time actions, action and timing types
   - the device's manual-override setting (`ManualChangeTimeout`)
   - how the app orders priorities
@@ -189,6 +189,8 @@ Read only the one you need:
   - history, device logs and script values
   - affecting rules and service attributes
   - Modbus and bus health
+  - meters: consumption per hour, day, month or year from the `SumOrIntegral` statistics, the app's tabs, groups and the rest
+  - the Core's IP scanner (which devices are on its LAN; not tried live)
   - the settings pages: users, location, network, exports, access
   - other read-only requests
 - `references/writing.md`:
@@ -203,4 +205,4 @@ Read only the one you need:
 - `references/interfaces.md`: every interface of the app's "Add new interface" dialog: model name, what the add request sends, its settings, how devices get onto it (`Message<Interface>ConfigRequest` with the config JSON), free serial ports, the long-running device scan (it adds what it finds at once), what the Core sends as a TapHome Protocol client (scan, poll, SET; tested with an emulator), Modbus TCP, Packet Parser TCP/UDP/FTP and Daikin behaviour on the wire (tested with emulators), Modbus manual transactions, the bus scanner, the template library and how to import a template without the app (`probe/template.mjs`; tested), why RTU over TCP isn't available on protocol 89, the Jablotron full-slot list, ZigBee clusters, and what is tested. IP camera / SIP door station reads (ONVIF device info, streams, scan) are tested live; camera properties include `ControlButtonIdsString` (the buttons under the doorbell video).
 - `references/exposed-devices.md`: slave interface types and what `Parameter1`–`6` mean for each, the TapHome API config and device ids (API id ≠ Core id), the Modbus slave register map, and every request. A TEST TapHome Protocol UDP interface and a TEST Modbus TCP slave are tested end to end (add, settings, devices, reads and writes from the LAN, delete; the Modbus register scaling is there); the API interface stays never-touch. TEST devices on the API interface are tested too (explicit API ids, REST reads and writes with range checks, webhook format). The Core accepted a second API interface, which the app forbids, and refreshing its token replaced the existing API token (restored through `Parameter1`): never add one.
 - `references/access-control.md`: readers, cards (flags, `AccessEverywhere`), PIN and card hashes, week plans, links and date ranges, the access log codes, every request, and the safety rules for a TEST card. A TEST card was added, changed, linked and deleted: a new card gets `AccessEverywhere` at once, and -1 (not 0) is the wildcard when reading links.
-- `references/bus-modules.md`: TapHome Bus terminal configuration (the full-list diff that can delete devices), the serial-number scheme, EXT/INT port sensors, the module LED, and health.
+- `references/bus-modules.md`: TapHome Bus terminal configuration (the full-list diff that can delete devices), the serial-number scheme, EXT/INT port sensors, the module LED, health, and the live diagnostic data of presence, push-button, Dim4 and KNX modules (reading drains the module's buffer).

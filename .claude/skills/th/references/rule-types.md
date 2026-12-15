@@ -153,7 +153,7 @@ Tried live: `Switch`/`VirtualSwitch`, `Variable`/`VirtualVariableGeneral`, `Push
 
 ## Rule type catalog
 
-Format: `TriggerTypeId` and enum name, the Slovak name the app shows for an unnamed rule, the parameters class, and its fields (protobuf field number, name, type, action duration, default from `FillDefaultValues`). Defaults are what a new rule starts with in the app. The `TriggerParametersBase` subtype tags (`ProtoInclude` 100 – 142) are in `schema/taphome-schema.json`. Types without an editor page are old or internal; the reconnect's `TriggerVersions` tells which ones the Core still supports.
+Format: `TriggerTypeId` and enum name, the Slovak name the app shows for an unnamed rule, the parameters class, and its fields (protobuf field number, name, type, action duration, default from `FillDefaultValues`). Defaults are what a new rule starts with in the app. The parameter subtype tags (`ProtoInclude` 100 – 142, which a 2025.2 Core knows, and 143 – 165 from app 2026.1; see "Types 46–54") are in `schema/taphome-schema.json`. Types without an editor page are old or internal; the reconnect's `TriggerVersions` tells which ones the Core still supports.
 
 ### 1 AlarmStateTrigger — „Zmena stavu alarmu“
 `AlarmStateTriggerParameters`
@@ -586,6 +586,107 @@ No editor page in the app (old or internal type).
 - 3 `Script`: string
 - 4 `PushButtonId`: int?
 - 5 `Triggers`: List<FormulaDeviceVariable>
+
+### Types 46–54: Core 2026.1 only
+
+App 2026.1 has nine more types. A 2025.2 Core (protocol 89) doesn't know them: its `TriggerType` ends at 45 and its parameter classes end at tag 142. The app's parameter base class is `SmartRuleParametersBase`, with tags 143–165. These include the classes of types 46–54 and **new versions of older types**: `EquationSmartRuleParameters` 143, `FormulaSmartRuleParameters` 144, `ScriptSmartRuleParameters` 145, `LightSceneSmartRuleParameters` 146, `SequencerSmartRuleParameters` 148, `LinkSmartRuleParameters` 151, `AccessSmartRuleParameters` 152, `OpenBlindsOnSensorSmartRuleParameters` 153, `BlindsAdjustmentAccordingToSunSmartRuleParameters` 155, `AlarmSmartRuleParameters` 156, `HysteresisControlSmartRuleParameters` 158, `EmergencyAlarmSmartRuleParameters` 159, `EquithermicRegulationSmartRuleParameters` 162, `SimpleAlarmSmartRuleParameters` 163. On protocol 89, write rules with the classes of tags 100–142 (the `…V10`–`V14` names), as the existing rules have them. A rule the Core can't take is refused with `ErrorCode` 16 (incompatible smart-rule version). The reconnect's `TriggerVersions` lists which types and versions the Core supports.
+
+The common pieces:
+- `DeviceTrigger {1 DeviceId, 2 Parameters: List<DeviceTriggerParameters>}`: an input device with its trigger settings.
+- `UniversalDeviceValueTriggerParameters {1 UniversalTriggerType (DeviceValue = 1, Time), 2 DeviceTrigger: UniversalTriggerDevice, 3 TimeTrigger: UniversalTriggerTime, 4 Name}`.
+- `UniversalTriggerDevice {1 ValueType, 2 Aggregation, 3 TriggerType, 4 Parameters: {ParameterType: DataType}}`. `TriggerType` is a state (`ValueEquals` 1, `IsGreaterThan` 3, `IsWithinInterval` 16, `HasError` 52, …: true as long as it holds) or an event (`Changed` 128, `ChangedTo` 129, `RoseAbove` 132, `FallBelow` 134, `GotError` 180, …: true at the moment of change). The parameter types are `Value`, `StartValue`, `EndValue`, `ValueCollection`, `Delay`, `DelayQueue`, `MinDuration`, `MaxDuration`, `MustBeAllDevices`, `HysteresisValue` and `HysteresisMode`.
+- `UniversalTriggerTime {1 TimeStart, 2 TimeEnd: SchedulableTimeModel, 3 TimeFrame}`.
+- `SchedulableTimeModel {1 Day, 2 TimeOffset (seconds), 3 OffsetFrom (TimeFrameStart, Sunrise, Sunset)}`. `Day` counts within the time frame. For a month, 0 means the last day and negative values count back from the end.
+- `TimeFrame`: Minute, Hour, Day, Week, WorkdayWeekend, Month, Year.
+- `TimeEventType`: Time, Sunrise, Sunset (start and end of an active time, each with an offset).
+
+#### 46 GenericIftttSmartrule — „Podmienka“
+`GenericIftttSmartRuleParameters`: „Vykonáva akcie, keď je splnená definovaná hodnota zariadenia alebo časová podmienka.“
+
+- 1 `DeviceIds`: List<int>
+- 2 `Triggers`: List<UniversalTriggerWithAction> (`{1 Parameters: UniversalDeviceValueTriggerParameters, 2 Actions}`)
+- 3 `UniversalTriggerType`: UniversalTriggerType (default Time)
+
+#### 47 ProtectBlindsFromWindSmartRule — „Ochrana žalúzií pred vetrom“
+`ProtectBlindsFromWindSmartRuleParameters`: the strong-wind (10000) and mild-wind (42) protections in one rule.
+
+- 1 `BlindIds`: List<int>
+- 2 `StrongWindActiveAction`, 3 `MildWindActiveAction`: ActionModel (preset: `BlindsLevel` 0 plus a slope)
+- 4 `StrongWindSpeedThreshold`: double (default 80.0); 5 `MildWindSpeedThreshold`: double (default 55.0)
+- 6 `MildWindSensitivity`: SensitivityKind (default Medium)
+- 7 `BackToNormalTime`: TimeSpan (default 15 min)
+- 8 `QuietDuringNight`: bool (default true); 9 `NightStart` (22 h), 10 `NightEnd` (7 h)
+- 11 `WindSpeedSensorTrigger`: DeviceTrigger
+- 12 `ProtectionMode`: StrongWind, MildWind or StrongAndMildWind
+
+#### 48 PushButtonBlindControlSmartRule — „Ovládanie žalúzií tlačidlami“
+`PushButtonBlindControlSmartRuleParameters`: the two-button (25) and one-button (20) blind controls in one rule.
+
+- 1 `DownButtonTriggers`, 2 `UpButtonTriggers`, 3 `SingleButtonTriggers`: List<DeviceTrigger>
+- 4 `BlindsIds`: List<int>
+- 5 `OnlyAngle`: bool (default false)
+- 6 `PressType`: PressTypeEnum (default ShortAndLongPress)
+
+#### 49 LightingControllerSmartRule — „Ovládač svetiel“
+`LightingControllerSmartRuleParameters`: buttons and motion or presence sensors for one or more lights. A short press toggles between the last or a fixed brightness, a hold dims up or down, the sensors turn the lights on and off after a time without motion, and a manual press overrides the sensors for a while.
+
+- 1 `MasterLightId`: int?; 2 `LightDeviceIds`: List<int>
+- 3 `ToggleButtonTriggers`, 4 `FadeInButtonTriggers`, 5 `FadeOutButtonTriggers`: List<DeviceTrigger>
+- 6 `AutoTurnOnSensorTriggers`, 7 `AutoTurnOffSensorTriggers`: List<DeviceTrigger>
+- 8 `SwitchIntensities`: Dictionary<int, double>
+- 9 `ButtonHoldFadeDuration`: TimeSpan (default 5 s); 10 `ButtonHoldFadeOutStopValue`: double (default 0.1, the lowest level a hold dims to)
+- 11 `IsShortPressEnabled`: bool (default true); 12 `ShortPressOnValue`: double (default 1.0); 13 `ShortPressOnValueIsLastValue`: bool (default false); 14 `ShortPressFadeDuration`: TimeSpan (default 250 ms)
+- 15 `CustomButtonsActions`: List<ActionModel>; 16 `CustomButtonTriggers`: List<DeviceTrigger>; 17 `CustomButtonsPressActionTypes`: Dictionary<int, {ShortPressAction, LongPressAction, DoubleClickAction, TripleClickAction}> (each None, CustomActions, Off or Toggle)
+- 18 `ButtonsOnOverrideSensorsTimeout` (default 5 min) with 19 `ButtonsOnOverrideSensorsHasTimeout` (default false); 20 `ButtonsOffOverrideSensorsTimeout` (default 1 min) with 21 `ButtonsOffOverrideSensorsHasTimeout` (default true): how long a manual on or off overrides the sensors
+- 22 `AutoTurnOnSettings`: `LightingControllerAutoTurnOnParameters`:
+  - 1 `IsActiveTimeEnabled` (default true); 2–7 `ActiveTimeStartType`/`EndType` (TimeEventType), `ActiveTimeStart` (default 20 h), `ActiveTimeEnd` (default 7 h), start and end offsets
+  - 8 `BrightnessSensorTrigger`, 9 `BrightnessThreshold`
+  - 10 `ActionType`: Value, LastValue or CustomActions; 11 `CustomActions`; 12 `TurnOnActionTimeout`; 13 `TurnOnValue`; 14 `FadeDuration`
+- 23 `AutoTurnOffDelay`: TimeSpan (default 5 min)
+
+#### 50 SchedulerSmartRule — „Plánovač“
+`SchedulerSmartRuleParameters`
+
+- 1 `DeviceIds`: List<int>
+- 2 `TimeFrame`: TimeFrame (the repeating period: day, week, workdays and weekend, month, year, …)
+- 3 `ScheduledActions`: List<SchedulableActionModel> (`{1 SchedulableTime, 2 ActionModel}`: what to do at which point of the period, possibly relative to sunrise or sunset)
+
+#### 51 EnergyManagerSmartRule — „Energetický manažér“
+`EnergyManagerSmartRuleParameters`: „Zapína alebo vypína zariadenia podľa prebytočného výkonu a priority zariadenia.“
+
+- 1 `MasterMeterDeviceTrigger`: DeviceTrigger (the grid meter)
+- 2 `PowerSetPointSource`: PowerSetpointType (only Static); 3 `PowerSetPoint`: int W (default 0)
+- 4 `MaxPower`: int W (default 15000)
+- 5 `LoadOutputs`: List<EnergyManagerLoad>, at most 15. Each load:
+  - 1 `DeviceTrigger` (the switch or analog output)
+  - 3 `ActiveTimes`: List<EnergyManagerActiveTime>, at most 10 (`{1 StartType, 2 EndType: TimeEventType, 3 Start, 4 End, 5 StartOffset, 6 EndOffset, 7 MinRuntime}`)
+  - 4 `SwitchOnPower`, 5 `SwitchOffPower`, 6 `RatedPower`: int W; 7 `MinAnalogOutputPower`: int?
+  - 8 `PreparationTime`, 9 `MinRuntime`, 10 `MinDayRuntime`: TimeSpan
+  - 11 `AnalogOutputStrategy`: ConsumeAllAvailable or ReleaseForOtherLoads
+
+#### 52 DelaySmartRule — „Oneskorenie“
+`DelaySmartRuleParameters`: „Spúšťa akcie s oneskorením a udržiava ich aktívne po definovaný čas po skončení spúšťača.“
+
+- 1 `Triggers`: List<UniversalTriggerWithDeviceParameters> (`{1 Parameters, 2 DeviceIds}`)
+- 2 `StartActions`, 3 `EndActions`: List<ActionModel>
+- 4 `StartDelay`: TimeSpan; 5 `EndDelay`: TimeSpan (default 60 s)
+
+#### 53 PIDControllerSmartRule — „PID regulátor“
+`PIDSmartRuleParameters`
+
+- 1 `ControllerTrigger`: DeviceTrigger (the thermostat); 2 `HeatingCoolingModeTrigger`: DeviceTrigger; 3 `FixedMode`
+- 4 `Kp` (default 10.0), 5 `Ki` (default 0.5), 6 `Kd` (default 0.0)
+- 7 `SetPointChangeThreshold`: double (default 2.0); 8 `IntegratorMaximum`: int (default 100)
+- 9 `MinUpdateRate` (default 1 min), 10 `MaxUpdateRate` (default 10 min)
+- 11 `OutputDevices`: Dictionary<int, PIDOutput>; each `{1 DeviceId, 2 OutputMode: None, Positive, Negative or Both (default Both), 3 MinValue (0.0), 4 MaxValue (1.0), 5 MediumTrigger, 6 FixedMedium: None, Hot or Cold}` (the medium fields need protocol 101)
+
+#### 54 WindowOpenNotifySmartRule — „Upozornenie na otvorené okno“
+`WindowOpenNotifySmartRuleParameters`
+
+- 1 `Actions`: List<ActionModel> (one-time only)
+- 2 `PresenceTrigger`: DeviceTrigger?; 3 `PresenceValues`: Dictionary<int, bool> (a checkbox per state of the presence multi-value switch: the states in which the rule acts)
+- 4 `SensorTriggers`: List<DeviceTrigger> (the window contacts)
+- 5 `TimeThreshold`: TimeSpan (default 10 min, how long a window must stay open)
 
 ### 10000 ProtectBlindsFromStrongWindSafetyTrigger — „Ochrana žalúzií pred vetrom“
 `ProtectBlindsFromStrongWindSafetyTriggerParameters`
