@@ -174,6 +174,48 @@ Rename a new switch with `MessageUpdateDeviceNameRequest` (`writing.md`).
 
 `MessageSIPDoorbellPTZStartRequest`, `…PTZRelativeMoveRequest {CcuId, DeviceId, ProfileToken, X, Y, Zoom}`, `…PTZPresetsRequest` and `…PTZGotoPresetRequest`. They move the camera.
 
+### Calls: the Core's built-in SIP server (from the Core source, not tested live)
+
+The SIP interface makes the Core a small SIP endpoint, a gateway between SIP door stations and the TapHome apps (`SIPDoorbellApi`, `SIPDoorbellUdpApi`). It works over UDP only and listens on `UdpPort` (default 5060) on all addresses. It carries only audio. The video goes from the camera to the app directly (RTSP/HTTP, the paths above).
+
+**It is not a general SIP gateway.** It doesn't pass calls on to SIP phones, a PBX or a trunk, and it doesn't register with any other SIP server. A call ends in the TapHome apps, and the only device it calls out to is a door station.
+
+**What it answers:**
+
+| SIP request | Answer |
+|---|---|
+| `REGISTER` | always `200 OK`, without any authentication. It only logs the user and the address and stores nothing (it isn't a registrar). |
+| `INVITE` | `200 OK` with its own SDP: audio `RTP/AVP`, PCMU/8000 (payload 0) and telephone-event 101, ptime 20. With 4 calls already running it answers `486 Busy Here`. A second INVITE from an address that already has a call gets no answer. |
+| `BYE`, `CANCEL` | `200 OK`, or `481 Transaction Does Not Exist` when there is no call from that address. |
+
+It answers no other method (`OPTIONS`, for example). Its RTP ports start at 16384 and go up in steps of 2. `ReservedUdpPorts` reserves 16384–16389, so the used-ports lists show them.
+
+**Setting up the door station:** its SIP server or proxy is the Core's address and `UdpPort`, with any account and password, because the Core accepts any REGISTER. The number it dials is the SIP user that `SipUserMappings` looks up (below).
+
+**A call from the door station:**
+1. The Core takes the door station from the caller's source IP address: the door station device whose `IpAddress` matches. A call from an address that no door station device has rings nobody.
+2. It finds the users to ring by the name in the INVITE's `To` header (the dialled SIP user) in `SipUserMappings`. With no mapping for that name it uses `<All>`. The groups -1, -2 and -3 add every user who has that permission.
+3. To each of those users it sends `MessagePushNotificationBroadcast` over the WebSocket, and a push through the cloud. Its `SendPushNotificationModel` is JSON with `Type` `doorbellStatus`, `Silent` true and `JsonData` `{DeviceId, DeviceName, Status, MaximumRingingTime, ClientDeviceId, UserId, SessionId}`. `Status` is a `DoorbellStatus`: 0 None, 1 Ringing (with `MaximumRingingTime` 25 s), 2 InCall. Each change of the call (answered, ended) sends the same push again. The door station's `DoorbellState` value follows the same numbers.
+4. While it rings, the Core plays its own tone back to the door station: 400 Hz, 2 s on and 2 s off.
+
+**The app's side:** `MessageDoorbellStateRequest {DeviceId, RequestedState}` (protocol 6). `RequestedState` is a `DoorbellRequest`: 1 Answer, 2 Ignore, 3 Call, 4 HangUp.
+- Answer and Call: if a call is already in progress (`DoorbellState` 2), the Core answers ErrorCode 14. If the door station is calling, the user who answers takes the call, and the push goes out again with status InCall and that user's id. Otherwise the app is calling the door station: the Core sends its own INVITE to the door station's IP on port 5060 (always 5060, whatever the camera's ports are) and waits 2 s for the answer. In both cases it also starts downloading a snapshot.
+- HangUp ends the call, and the Core sends `BYE`.
+- Ignore isn't handled by the Core (ErrorCode 6). An app stops ringing on its own.
+
+**Audio:**
+- It goes in both directions as `MessageSendAudioData {DeviceId, AudioDataOut, SequenceNumber}` (PCMU bytes, message type Stream) over the WebSocket of the user who took the call. A different connection gets nothing.
+- When the app asks for it with `MessageDoorbellP2PConnectionRequest {DeviceId, Endpoint}` (protocol 45, only during a call), the audio goes peer to peer over UDP hole punching instead.
+
+**When a call ends:** after about 4 s without RTP, or after 10 minutes at the latest, the Core sends `BYE` and the push with status None.
+
+**Never test it.** Each of these causes something real:
+- Answer or Call in `MessageDoorbellStateRequest` opens the door station's speaker and microphone.
+- An `INVITE` sent to the Core's port rings the phones of every mapped user.
+- Changing `SipUserMappings` changes who the doorbell rings.
+
+Read the state from the door station's `DoorbellState` value instead.
+
 ## Modbus RTU and Modbus TCP (`ModbusRtuCCU`, `ModbusTcpCCU`)
 
 **Add properties:** only `Name`; the Core fills the defaults.
@@ -268,6 +310,11 @@ Tested with that template (6 devices on H0–H11, written with `MODBUSWNE`) on a
 - Every value came out right. A `ModbusMultiValueSwitch` state is the item's `ValueNIndex` value, not its position: register H2 = 4 showed as `Mid-3`, whose `Value5Index` is 4. Setting the state to 4 from the app wrote H2 = 4.
 - `ModbusThermostat` with `ReadCurrentTemperature`, `ReadDesiredTemperature` and `WriteDesiredTemperature`: setting 23.5 wrote H4 = 2350.
 - Check the scripts with `script-check.mjs` before sending, like any other script.
+
+A Packet Parser template goes in the same way: `template.mjs` builds the JSON, and it is sent as `ConfigJson` of `MessageHttpApiConfigRequest` with the Packet Parser `CcuId`. Tested live on a real Packet Parser interface with an HTTP module and three children (temperature sensor, multi-value switch, switch):
+- One request created the module and all its devices. `AddedDevices` came back in the reply, and the children read their first values within seconds.
+- The new devices had no zone or category. Set them afterwards with device properties (`writing.md`).
+- The Core ran each actuator's write script with its current value right after the import, and again after each property change of a device (a zone move, for example). A write script that controls something real should do nothing when the value doesn't change, or call an endpoint that ignores repeated values.
 
 ## KNX (`KNXCCU`)
 
