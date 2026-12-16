@@ -307,7 +307,8 @@ node probe/template.mjs "Intesis/IntesisBOX DK-AC-MBS-1.xml" SlaveId=7 IpAddress
 
 Tested with that template (6 devices on H0–H11, written with `MODBUSWNE`) on a TEST Modbus TCP interface against `modbus-emu.mjs` (`EMU_SET` gave the registers start values):
 - One request created the module and all six devices; the Core gave them `MBTCP-…` serial numbers and kept the template's poll intervals.
-- Every value came out right. A `ModbusMultiValueSwitch` state is the item's `ValueNIndex` value, not its position: register H2 = 4 showed as `Mid-3`, whose `Value5Index` is 4. Setting the state to 4 from the app wrote H2 = 4.
+- Every value came out right. Setting a `ModbusMultiValueSwitch` state to 4 wrote H2 = 4: the state goes to the script as it is.
+- **A multi-value switch state N is slot N** (`ValueNName`). `ValueNIndex` is only the slot's place in the app's list, and 64 or more hides the slot (`MultiValueSwitchValue`, `DeviceActionHelperV1.GetMultiValueSwitchToBeState`). This test once read the other way round ("H2 = 4 showed as `Mid-3`, whose `Value5Index` is 4"), but that label came from `lib.mjs`, which then named states by index. A live Packet Parser switch with indexes 16/18/20/28 in slots 0–3 confirmed it: its read script returned 20, and the app showed `--`, listing the states as 0–3. A state with no visible slot shows as `--`.
 - `ModbusThermostat` with `ReadCurrentTemperature`, `ReadDesiredTemperature` and `WriteDesiredTemperature`: setting 23.5 wrote H4 = 2350.
 - Check the scripts with `script-check.mjs` before sending, like any other script.
 

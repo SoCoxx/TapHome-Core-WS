@@ -167,14 +167,17 @@ export function makeIndex(conf, T = (s) => s) {
     }
     return out;
   }
-  // multi-value switch: slot N has ValueNIndex (the state number) and ValueNName
+  // multi-value switch: state N is slot N (ValueNName). ValueNIndex is only the slot's place in the
+  // app's list, 64 and up = hidden (app: MultiValueSwitchValue, DeviceActionHelperV1). A state with
+  // no visible slot shows as "--" in the app.
   function valueLabel(x, type, v) {
     if (type === 'OperationMode') return ` (${schema.enums.DeviceOperationMode?.[v] ?? '?'})`;
     if (type === 'DeviceStatus') return ` (${deviceStatusText(v)})`;
     if (!/MultiValueSwitch/.test(type) || v == null) return '';
     const p = x?.DeviceProperties || {};
-    for (let n = 0; n < 32 && `Value${n}Index` in p; n++) if (Number(p[`Value${n}Index`]) === v && p[`Value${n}Name`]) return ` (${show(p[`Value${n}Name`])})`;
-    return '';
+    if (!(`Value${v}Name` in p)) return '';
+    if (Number(p[`Value${v}Index`]) >= 64) return ' (hidden slot: the app shows --)';
+    return p[`Value${v}Name`] ? ` (${show(p[`Value${v}Name`])})` : '';
   }
   const fmtVal = (v) => (v == null ? 'null' : typeof v === 'number' && !Number.isInteger(v) ? String(+v.toFixed(3)) : String(v));
   // one value: "SwitchState=1" or "MultiValueSwitchState=6 (Legionella)"; with {since} also " since 11-24 16:00"
