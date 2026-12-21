@@ -82,6 +82,11 @@ Defaults of a new device: a switch's state names `${general_on}`/`${general_off}
   | Max (1): output 1 / 2 | 1 / 0 | 1 / 0.61 | 0.47 / 1 | 0.12 / 1 | 0 / 1 |
 
   The ratio is the same in both modes. Balanced makes the two add up to the brightness, Max puts the larger one at the brightness (at 0.5 and 4500 K: 0.16/0.34 and 0.235/0.5). The split isn't linear in kelvin; the two `Intensity` values weigh in.
+- **Brightness of a light: `Hb` vs `Hv`** (tested 2026-12-21 on a TEST tunable white light, a Script rule `Hv := Ja / 100; Ct := Tk;` triggered by two TEST variables). A light has `HueBrightness` (`Hb`, the real brightness, 0 while off) and `HueBrightnessDesiredValue` (`Hv`, the app's "Jas keď je svetlo zapnuté"); dimmers have the same pair as `AnalogOutputValue`/`AnalogOutputDesiredValue` (`Ld`, "Hodnota, keď je zapnutá"). The Core links them with `ValueLogTypeAnalogAndSwitchConversion`:
+  - Writing `Hv` (or `Ct`) while the light is off leaves it off (`SwitchState` 0, `Hb` 0); switching it on then goes straight to `Hv`. While on, a new `Hv` changes `Hb` at once.
+  - Writing `Hb` > 0 sets `Hv` and `SwitchState` 1, so it switches the light on; `Hb` 0 switches it off and keeps `Hv`. Switching on with `Hv` 0 sets `Hv` to 1.
+  - A Script rule can have `Hv` as a read-write variable. Storing the rule ran it once at once.
+  - The app's switch on/off and `Hb` put the light in Manual (`OperationMode` 1). With the default manual override (-2), the rule's next write put it back to Automatic and was applied.
 - **Switch-linked meter and group:** `Switch` = a virtual switch, `Power` "2000": switched on, the meter showed `ElectricityDemand` 2 (kW), and after about 21 s off `ElectricityConsumption` 0.012 kWh. A group of it and an impulse meter without input showed the summed demand (the NaN member counted as 0) but consumption NaN. With only the linked meter, the group's consumption followed it, but only from the member's next change on.
 - An impulse meter has no action to set its values (`control.mjs` refuses).
 
