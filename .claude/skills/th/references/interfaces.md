@@ -492,6 +492,13 @@ Child devices and listener scripts: `mqtt.md` ("Add child devices with listener 
 - Login: the Core first tries `AUTH TLS`; when the server refuses, it closes, connects again and logs in in plain text (`USER`, `PASS`, `FEAT`, `OPTS UTF8 ON`, `SYST`, `PWD`). Passive mode only (`PASV`).
 - Even with `StayConnected` False the Core kept one control connection open for all transfers of the module; it reconnected only after a configuration change.
 
+### Dual White light (`PacketParserWhiteLight`, from the Core source, not tested)
+
+- **Scripts (device properties):** `ReadBrightnessScriptPacketParser`, `ReadCCTScriptPacketParser`, `WriteBrightnessScriptPacketParser`, `WriteCCTScriptPacketParser`, plus the `ListenerScriptPacketParser` common to Packet Parser devices. A new device gets commented-out example scripts for the CCT read/write and the listener, but none for brightness. Other properties: `IconId`, `MinColorTemperature` 1700, `MaxColorTemperature` 6500 (K). The default poll interval is 2500 ms.
+- **Values:** `SwitchState` (`St`), `HueBrightness` (`Hb`), `HueBrightnessDesiredValue` (`Hv`), `CorrelatedColorTemperature` (`Ct`). Read, write and listener scripts get `St`, `Hb` and `Ct`; there is no `Hv` among the script variables.
+- **The brightness scripts work on `Hb`, the real brightness:** the read script returns it, and the write script runs on a change of `Hb`. The light links `Hb`, `Hv` and `St` the same way as the virtual tunable white light (`writing.md`, "Brightness of a light"). So a switch-off reaches the write script as `Hb` 0, and a new `Hv` while off doesn't call it at all.
+- The serial number type is `HSBLight`, the same as the Packet Parser RGB light (`PacketParserHSBLight`).
+
 ## ZigBee (`ZigBeeCCU`)
 
 **Add properties:** only `Name`. **Settings:** `ZigBeeGatewayId` (a TapHome Bus ZigBee module, `TapHomeBusZigBeeGModule`) or, for a dongle, `Port`/`Baudrate`/`DataBits`/`Parity`/`StopBits`; `ZigBeeTxPower` (−22 to 19 dB). Read-only info: `ZigBeePanId`, `ZigBeeExtendedPanId`, `ZigBeeIEEEAddress`, `ZigbeeChannel`, and the service attribute `ZigBeeDongleDescription`.

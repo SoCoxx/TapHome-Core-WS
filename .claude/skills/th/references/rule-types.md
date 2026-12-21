@@ -56,7 +56,7 @@ Otherwise the action is a hold. In a "hold or one-time" list, an action without 
 
 ## Manual override of a device (`ManualChangeTimeout`)
 
-Every device has a manual-override setting: the app's "Ručné ovládanie / Manuálne ovládanie" dialog. It decides what happens when a user (app, wall button via a one-time action, API) changes a device that an automatic smart rule is holding. The setting is stored on the device as `ManualChangeTimeout` (in `MessageReconnectResponse.Devices`).
+Every device has a manual-override setting: the app's "Ručné ovládanie / Manuálne ovládanie" dialog. It decides what happens when a user (app, wall button via a one-time action, API) changes a device that an automatic smart rule is holding. The setting is stored on the device as `ManualChangeTimeout` (in `MessageReconnectResponse.Devices`). The Core's default is -2 for every device type (`Device` constructor); a different value was set by the user or came with the device.
 
 | Value | App option | Effect |
 |---|---|---|
