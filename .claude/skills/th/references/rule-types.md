@@ -706,3 +706,5 @@ The common pieces:
 - 1 `TemperatureSensorId`: int?
 - 2 `MaxTemperature`: double (default 28.0)
 - 3 `DeviceIds`: List<int>
+
+The Core (`LimitTemperatureSafetyTrigger`) holds every device in `DeviceIds` at `AnalogOutputValue` 0 (a dimmer) or `SwitchState` 0 while the sensor's `RealTemperature` is at or above `MaxTemperature`, and also while the sensor is in error or NaN. It stores with priority 130 and sets the device's `IsSafetySmartruleActive` to 1 while it acts. Tested live: see the safety rule entry in `smart-rules.md`.
