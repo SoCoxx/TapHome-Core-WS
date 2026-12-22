@@ -98,9 +98,37 @@ The schema comes from a newer app, so it lists requests that a 2025.2 Core doesn
 
   A quick action is a named list of actions that the Core stores and runs as one manual control, from the app, a widget, a shortcut or the cloud. It can ask for a PIN, which the Core checks. A 2025.2 Core has none of this.
 
-Requests that a protocol-89 Core knows but answers with nothing useful: the permission reads (`MessageGetUserPermissionsForDevicesRequest {DeviceIds}`, `…ForTriggersRequest {TriggerIds}`, `MessageGetGroupPermissionsForDeviceRequest {DeviceId}`, `MessageGetDefaultGroupPermissionsForDevicesRequest`, `MessageGetGroupPermissionsGeneralRequest`) all answered with empty lists on 2026-12-14 on a Core where nobody had per-user or per-group permissions set; they return only overrides, so empty means "defaults apply".
+Requests that a protocol-89 Core knows but answers with nothing useful: the permission reads (`MessageGetUserPermissionsForDevicesRequest {DeviceIds}`, `…ForTriggersRequest {TriggerIds}`, `MessageGetGroupPermissionsForDeviceRequest {DeviceId}`, `MessageGetDefaultGroupPermissionsForDevicesRequest`, `MessageGetGroupPermissionsGeneralRequest`) all answered with empty lists on 2026-12-14 on a Core where nobody had per-user or per-group permissions set; they return only overrides, so empty means "defaults apply". What the numbers mean: "Permissions" below.
 
 A request that is missing from a 2025.2 decompile (where it is: `site-notes.md`) won't work; check there first. `MessageGetUsedUdpPortsRequest` works (it lists e.g. a SIP door station's ports). `MessageGetUserPermissionsGeneralRequest` answers too, with an empty list.
+
+## Permissions (who can see or change what)
+
+Rights are bit masks, one number per user or group and object. From the source; the reads are tested, the numbers were not checked against a user with limited rights.
+
+**Groups:** -1 users, -2 administrators, -3 service. A right set for the user decides alone. Without one, the rights of all groups the user belongs to are added together; for each group its own right on the object counts, or else that group's default (`DevicePermissionResolver`).
+
+| | See / use | Edit | Other bits |
+|---|---|---|---|
+| **Device** | 0x2 value | 0x4 value (control it) | 0x8 / 0x10 rule priorities, 0x20 / 0x40 service settings, 0x80 / 0x100 manual override, 0x200 / 0x400 manual-override settings, 0x800 / 0x1000 name and look, 0x2000 / 0x4000 statistics, 0x8000 / 0x10000 charts, 0x20000 / 0x40000 permissions (each see / edit) |
+| **Smart rule** | 0x2 user settings, 0x8 service settings | 0x4, 0x10 | 0x20 enable and disable, 0x40 delete, 0x80 create, 0x100 / 0x200 permissions |
+| **Dashboard, zone** | 0x2 | 0x4 | 0x8 / 0x10 permissions |
+| **General** | | 0x2 virtual devices | 0x4 / 0x8 interfaces, 0x10 / 0x20 Core settings, 0x40 / 0x80 permissions, 0x100 own dashboard set, 0x200 everybody's dashboard sets |
+
+Bit 0x1 means "this is set"; the value 1 alone is **no access**. The app's levels as numbers:
+
+| Level | Device | Smart rule | Dashboard | General |
+|---|---|---|---|---|
+| No access | 1 | 1 | 1 | 1 |
+| View only | 0xA08B | – | – | – |
+| View (devices: also control) | 0xA10D | 0x3 | 0x3 | 0x41 |
+| Edit | 0x2D535 | 0x1ED | 0xD | 0x367 |
+| Service | 0x4D555 | 0x2F5 | 0x15 | 0x3AB |
+
+- **Device defaults:** users 0xA10D, administrators 0x2D535, service 0x4D555. System devices (modules, valves, pumps, heating and cooling demand) are hidden from users (1). A stored default per device type (`MessageGetDefaultGroupPermissionsForDevicesRequest`) goes before these.
+- **"Somebody doesn't see a device in the app":** read the device's overrides (`MessageGetUserPermissionsForDevicesRequest {DeviceIds}` and `MessageGetGroupPermissionsForDeviceRequest {DeviceId}`), then the user's group in `MessageGetUsersListRequest`, then the default for its type.
+- **Dashboards:** `MessageGetUserPermissionsForDashboardsRequest {DashboardIds}`, `MessageGetGroupPermissionsForDashboardRequest {DashboardId}`. **Rules:** `MessageGetUserPermissionsForTriggersRequest {TriggerIds}`, `MessageGetGroupPermissionsForTriggerRequest {TriggerId}`.
+- **Changing permissions** (`MessageUpdatePermissions…`, `MessageDeletePermissions…`) is on the never-touch list in SKILL.md: one wrong number hides a device from everybody, or lets a guest control it. Tell the user where it is in the app instead.
 
 ## Rules affecting a device
 
@@ -140,6 +168,24 @@ node probe/script-check.mjs out/config/interfaces                               
 - **Syntax pitfalls found with it:**
   - No member access on a function result: `NOW().SECOND` fails with "Unexpected character '.'". Assign first: `VAR t := NOW();` then `t.SECOND`. DateTime members: `TICKS` (ms), `YEAR`, `MONTH`, `DAY`, `DAYOFWEEK`, `DAYOFYEAR`, `HOUR`, `MINUTE`, `SECOND`, `MILLISECOND`.
   - `#` starts a comment, also after code on a line.
+
+## Script abbreviations of the value types
+
+When a device value is added to a script or formula, the app names the variable by the abbreviation of its value type (`Te`; a second one gets a number, `Te1`). The name is only a default that the user can change, so which device a variable reads is in the script's device variables, not in the name. The abbreviations come from `ValueLogTypeAbbreviations`; the value types with their numbers are in `schema.enums.ValueLogType`:
+
+| Group | Abbreviations |
+|---|---|
+| Switches, buttons | `St` switch, `Mu` multi-value state, `Md` its state when on, `Bp` button pressed, `Bh` button held, `Va` variable, `Rc` reed contact, `Iw` window open |
+| Climate | `Te` temperature, `Se` set point, `Hu` humidity, `Ps` pressure, `Tm` thermostat control mode, `Cf` fan level, `Vs` valve |
+| Light | `Le` dimmer level, `Ld` its level when on, `Hd` hue, `Hb` colour brightness, `Hv` its brightness when on, `Ct` colour temperature, `Sb` brightness sensor, `Li` light intensity |
+| Blinds | `Bl` level, `Bs` slope, `Bm` moving, `Bc` command state |
+| Electricity | `To` energy, `Ed` power, `Vv` voltage, `Am` current, `Sc` state of charge, `Sh` state of health, `Tc` impulses |
+| Gas, water | `Gc` / `Gd` gas m³ and flow, `Gw` / `Gv` gas in kWh and kW, `Wc` / `Wd` water and flow, `Wp` water pressure, `Wl` water level |
+| Weather | `Ri` rain, `Rr` rain rate, `Ws` wind, `Wg` gust, `Wi` direction, `Wr` direction range |
+| Alarm, access | `As` alarm state, `Aa` active sensors, `Ar` access result, `Au` card authorised, `Ai` card identified, `Ae` card added |
+| Other | `Ds` device status, `Ia` safety rule active, `Sr` rule update, `Pe` percent, `Af` air flow, `Re` revolutions, `Ph` pH, `Cx` CO, `Nx` NOx, `Ag` angle, `Mh` motor hours, `Sd` session duration, `Mv` money, `Ep` / `Gp` / `Wa` electricity, gas and water price |
+
+Any other type uses the first two letters of its name (`Motion` → `Mo`, `Co2` → `Co`).
 
 ## Running timers (`Timers`)
 

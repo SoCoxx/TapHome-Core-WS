@@ -1,6 +1,6 @@
 # Rule types, actions and manual override (from the app's code)
 
-This file was compiled from the decompiled app (`TapHome.Core.Lib.Model`, `TapHome.Client.Desktop.Wpf`, `TapHome.Translations.sk`). It describes what the app writes and how its editors label each field. It does not cover the Core's own engine, which is not in the decompiled code. What has been verified live is in `smart-rules.md`.
+This file was compiled from the decompiled app (`TapHome.Core.Lib.Model`, `TapHome.Client.Desktop.Wpf`, `TapHome.Translations.sk`). It describes what the app writes and how its editors label each field. How the Core evaluates rules is in `core-engine.md`; what has been verified live is in `smart-rules.md`.
 
 ## Hold and one-time actions
 
@@ -177,6 +177,16 @@ Format: `TriggerTypeId` and enum name, the Slovak name the app shows for an unna
 - 10 `PasswordOnDisarm`: bool (default true)
 - 11 `Passcode`: string (default "")
 
+How it runs (from the Core's source, not tested):
+- **Arming is the alarm device's mode.** A person or a rule sets `AlarmMode` (0 Home, 1 Away; action key `alarm`). This rule then sets the read-out values `AlarmState` (0 Disarmed, 1 Arming, 2 Armed, 3 Active) and `AlarmActiveDeviceCount`. Without this rule, Away does nothing and the state stays Disarmed.
+- **Home → Away:** `DelayActions` run and the state is Arming for `StartDelay`, then Armed. With no delay it goes straight to Armed.
+- **A sensor trips while armed:** the state turns Active and the `AlarmPhases` run one after another, each for its `Duration` with its `PhaseActions`. After the last one the actions are taken back, and the state stays Active until the mode goes back to Home. Sensors are read as Motion, IsWindowOpen, Tilt, ReedContact or ButtonPressed.
+- **A sensor already active when the delay ends** (an open window) starts the first phase at once.
+- **The same sensor** can start another alarm only `SensorReactivationDelay` after it has calmed down.
+- **Away → Home** takes back the actions of the phases that ran and sets Disarmed.
+- **`$SENSORS$`** in a phase's `InfoText` and in its notifications' title and message is replaced by the names of the sensors that tripped.
+- `Passcode` is in the rule's parameters in plain text. Never print it.
+
 ### 3 BlindsAccordingToSunTrigger — „Prispôsobovanie žalúzií podľa slnka“
 `BlindsAdjustmentAccordingToSunTriggerParameters`
 
@@ -200,6 +210,8 @@ Format: `TriggerTypeId` and enum name, the Slovak name the app shows for an unna
 - 18 `BackToNormalTime`: TimeSpan (default 0 min)
 - 19 `Sensitivity`: SensitivityKind (default Medium)
 - 20 `AllowNoneMode`: bool (default true)
+
+The window's direction, obstacles, size and the slope tables are settings of each **blind**, not of the rule. They, and how the rule computes level and slope, are in `device-settings.md`, "Window and sun".
 
 ### 4 BoilerPIDTrigger — „Výkon kotla podla teploty v zónach“
 No editor page in the app (old or internal type).

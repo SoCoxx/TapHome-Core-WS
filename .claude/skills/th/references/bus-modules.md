@@ -73,7 +73,24 @@ The configuration was identical afterwards. Any module with devices in use needs
 | Firmware version and available update | `node probe/firmware.mjs [module]` (below) | read-only, tested |
 | Live measured data (presence, push-button, Dim4 and KNX modules) | `MessageGetModuleDiagnosticsDataRequest` (below) | read-only, not tried (from the sources) |
 | Firmware update | `MessageUpdateModuleFirmwareRequest` (chunked) | **never** |
-| Replace a module | client `TapHomeBusModuleReplacePage` (moves terminal devices and port sensors by serial) | not tried |
+| Replace a module | serial numbers of its devices are rewritten to the new module (below) | not tried |
+
+## Replacing a module (from the app's source, not tested)
+
+A broken module is replaced by moving its devices to the new module's serial number. **The devices keep their ids**, so their rules, zones and history should stay with them (inferred, since all of these refer to the id). What the app does (`TapHomeBusModuleReplacePage`):
+
+1. **Conditions.** The new module is already added, has no terminal devices of its own, and is the same type or one the app lists as compatible (`TapHomeBusModuleReplaceHelper`, e.g. DIM4 ↔ DIM8, UI2 → UI6; not every pair goes both ways). If it has devices, the app asks and deletes them.
+2. **New serials.** In every device whose serial starts with `<old module serial>:`, the part before the `:` becomes the new module's serial. Port sensors (`-EXT`, `-INT`) move too.
+3. **Losses, to show the user before sending:**
+   - a terminal device whose index the new module doesn't have is **deleted**, with its history
+   - when the new module already has a sensor on the same port, the **old** sensor is deleted
+4. **Send** `MessageUpdateDeviceSerialNumbersRequest {SerialNumbers: {"<deviceId>": "<new serial>", …}, HardwareParentId: <new module id>}` (protocol 46; the single form is `MessageUpdateDeviceSerialNumberRequest {DeviceId, SerialNumber}`).
+5. **Copy the old module's service settings** that both modules have, with `MessageUpdateDevicePropertiesRequest`.
+6. **Delete the old module last,** then the devices from step 3.
+
+On the Core, each moved device is stopped and started with the new serial, its errors are cleared, and properties of other devices that refer to the old serial (a thermostat's `TemperatureSensor`) are updated too.
+
+**The order matters:** deleting a module deletes every device whose serial or `HardwareParentId` still points to it. If step 4 failed or was partial, step 6 destroys the real devices. Check with a fresh dump that nothing is left on the old module before deleting it. The physical swap, the wiring and the first start of each output are the user's; blinds may calibrate and lights may switch when the new module takes over. Never do it without a plan for that module; the app's own page is the safer way.
 
 ## Firmware versions and updates (`firmware.mjs`, read-only)
 

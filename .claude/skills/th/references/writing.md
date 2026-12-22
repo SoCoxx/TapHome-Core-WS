@@ -17,7 +17,8 @@ The request is `MessageDeviceAction` (101) `{DeviceId, DeviceName, Action, Proto
 | BlindsSlope (10) | `blind-slope` | Double 0..1 |
 | ButtonPressed (52) | `push-button` | ClickKind: Normal, Long, Double, Tripple |
 | ButtonHeldState | `push-button-held` | Bool |
-| CCT / HueBrightness / AlarmMode | `cct` / `hue-brightness` / `alarm` | |
+| CCT / HueBrightness | `cct` / `hue-brightness` | Double |
+| AlarmMode | `alarm` | AlarmMode: 0 Home, 1 Away (arms or disarms; needs the user's explicit yes) |
 
 ```
 node probe/control.mjs <id> set SwitchState=0     # maps ValueLogType -> action key, like the app
@@ -27,6 +28,23 @@ DRY=1 node probe/control.mjs <id> set 48=1        # print the frame only
 ```
 
 `MessageTapHomeApiSetDeviceValueRequest` is rejected from an app session ("Unknown device action"); don't use it.
+
+### All action keys
+
+The other keys the Core accepts (from its source, `HandleMessageDeviceAction`; **not tested**, so each needs a plan):
+
+| Group | Keys | Notes |
+|---|---|---|
+| Blind stop | `blind-stop`, `blind-alarm-stop` | the alarm stop also stops a calibration |
+| Blind forced move | `blind-force-up-for-time`, `blind-force-down-for-time` | UInt16 ms, Bool "ignore borders" |
+| | `blind-force-up-indefinetely-start` / `-stop`, `blind-force-down-indefinetely-start` / `-stop` (spelled so) | moves until the stop arrives. If the connection drops in between, nothing sends the stop |
+| Blind position | `blind-declare-current-position-as` | tells the Core where the blind is, without moving it; a wrong value shifts every later move |
+| Blind calibration | `blind-start-calibration-up`, `blind-start-calibration-down`, `blind-start-hardware-calibration` | **never** (SKILL.md); the hardware one puts a Somfy WT motor into its service mode |
+| Fan and light | `fan-level`, `hue-value`, `hue-value-and-state`, `cct-and-brightness` | |
+| Module | `module-identification-start` / `-stop`, `set-module-config` | |
+| Sensor | `calibrate-co2-sensor` | only in a well-aired room, otherwise the sensor reads wrong from then on |
+
+Forced moves with "ignore borders" run the motor past the stored end positions. They exist for the app's calibration page, not for normal control.
 
 ## Virtual devices and variables (`devices-write.mjs`)
 
@@ -136,7 +154,7 @@ This is the same switch as on the device's statistics page. For a temperature, t
 - **Add:** `{"$type":"MessageAddDashboardRequest","DashboardId":"<new guid>","Name":"…","AccentColorId":1,"Version":1,"DashboardTypeId":3,"Content":"","IconId":0}`. This is the app's "add zone" (type 3 = dynamic zone, empty content). Sent this way (the app's "save only" mode), the zone lands under "other" and the favourites order is untouched. The app's favourites variants also send `UpdateDashboardSet`.
 - **Rename:** `MessageUpdateDashboardPropertiesRequest {DashboardId, Properties: {"Name": "…"}}`.
 - **Delete:** `MessageDeleteDashboardRequest {DashboardId}`. The zone remains as a tombstone (`DeletedOnTUtc`), which is normal.
-- **Section dashboard** (the app's "new dashboard", `DashboardHelper.CreateDashboard`): the same add request with `"DashboardTypeId":0`. Its content is a `DashboardModel {SectionModels:[DeviceSectionModel {Id (guid), Name, SectionTypeId: 2, DeviceIds}, …]}` (other section types: `DashboardSectionModel {DashboardIds}`, `ChartsSectionModel`, `SchemeSectionModel`). Tested live 2026-12-13 on a TEST dashboard: add, two content updates (one section; two sections, reordered), delete; each Ok, the stored bytes equal the sent ones, and other clients got `MessageDashboardContentUpdatedBroadcast`. Omit zero/false fields as protobuf-net does. Build the content from scratch; never decode and re-encode a real dashboard's content (one real dashboard in the test didn't round-trip). Without `UpdateDashboardSet` the dashboard is in no dashboard set; adding it to a user's set changes that user's app view, so ask first.
+- **Section dashboard** (the app's "new dashboard", `DashboardHelper.CreateDashboard`): the same add request with `"DashboardTypeId":0`. Its content is a `DashboardModel {SectionModels:[DeviceSectionModel {Id (guid), Name, SectionTypeId: 2, DeviceIds}, …]}` (other section types: `DashboardSectionModel {DashboardIds}`, `ChartsSectionModel`, `SchemeSectionModel`). Tested live 2026-12-13 on a TEST dashboard: add, two content updates (one section; two sections, reordered), delete; each Ok, the stored bytes equal the sent ones, and other clients got `MessageDashboardContentUpdatedBroadcast`. Omit zero/false fields as protobuf-net does. Build the content from scratch; never decode and re-encode a real dashboard's content (one real dashboard in the test didn't round-trip). Without `UpdateDashboardSet` the dashboard is in no dashboard set (see "Favourites and their order" below).
 - **Dashboard content editing:** `MessageUpdateDashboardContentRequest {DashboardId, Content}` replaces the whole content, as the app's scheme editor does when it saves. `Content` is the protobuf `DashboardModel`, base64 in the request. Tested live twice: removing one object from a scheme, and moving all objects of a scheme (see rescaling below). The Core answered Ok, stored the bytes as sent and raised the dashboard's `ChangesetId` by 1.
   - **Splice the bytes; don't decode and re-encode.** Scheme objects keep their properties in a dictionary whose key is a message (`SchemeObjectPropertyKey`). The decoder turns such keys into `[object Object]`, so they collide and the entries are lost. Instead, cut or replace the object's bytes, fix the length prefixes of the fields that enclose it, and check that every other object is byte-identical before sending.
   - **Scheme object layout:**
@@ -147,6 +165,19 @@ This is the same switch as on the device's statistics page. For a temperature, t
   - **Unselectable objects:** an object with width and height 0 can't be selected in the app's editor. Selection is by a click inside the object's bounds, and the editor has no select-all and no area selection.
   - **Undo:** send the saved original `Content` back.
   - **Rescaling a scheme to a larger background** (tested live: 1016×601 → 2032×1202, 197 objects). `X`/`Y` are in background pixels, and an object is drawn `Width × Scale × GlobalObjectsScale` wide (`SBaseSchemeObject.GetFinalScale`). So the user uploads the new background in the app and saves (that sets the scheme's `Width`/`Height` and `BackgroundMediaId` and leaves the objects where they were). Then multiply every object's `X` and `Y` by the factor and multiply `GlobalObjectsScale` (`SchemeModel` field 9, a fixed32 float) by it too, leaving `Width`/`Height`/`Scale` alone. Doubling a float changes only its exponent, so the `SerializerValueBytes` varints keep their length and the content stays the same size. The app's global-scale slider allows 10–500 %.
+
+## Favourites and their order (dashboard sets; from the source, not tested)
+
+Which zones, categories and dashboards are favourites, and in what order, is stored in **dashboard sets**, one per user and type. In the configuration they are `DashboardSets[] {UserId, DashboardIdsString (comma-separated guids), ChangesetId, TypeId}`.
+
+- **Request:** `{"$type":"MessageUpdateDashboardSetRequest","UserId":"00000000-0000-0000-0000-000000000000","DashboardSet":["<guid>",…],"DashboardSetTypeId":1}`. Types: 0 dashboards, 1 zones, 2 categories.
+- **The empty guid is the default set, which everybody shares.** The app's "add to favorites" and "remove from favorites" change that one. A real user's guid changes only that user's own set; an unknown one is refused (`ErrorCode` 6).
+- **The list replaces the whole set.** Read the current one first, change only the entry you mean to, and keep the old list for undo. A zone left out is not deleted, it only moves under "other".
+- The Core broadcasts the new set, so open apps show it at once. Everybody sees a change of the default set, so ask first.
+- `MessageDeleteDashboardSetRequest {UserId}` does nothing on a 2025.2 Core, although it answers Ok.
+- **Several dashboard contents at once:** `MessageUpdateDashboardContentsRequest {DashboardContents: {"<guid>": <bytes>}}` (protocol 41). The rules for editing content (above) apply to each. An unknown guid is skipped without an error.
+
+**Types in the content.** `DashboardTypeId`: 0 dashboard, 1 zone and 2 category with a stored device list, 3 and 4 their dynamic versions, 5 migrated from an old app. `SectionTypeId`: 2 large widgets, 3 small widgets, 4 medium chart, 5 list, 8 dashboard list, 9 dashboard widgets, 13 widgets, 16 smart rules, 17 small chart, 18 large chart, 19 scheme, 22 quick actions; the rest (`schema.enums.SectionType`) are the app's own pages.
 
 ## Date periods
 

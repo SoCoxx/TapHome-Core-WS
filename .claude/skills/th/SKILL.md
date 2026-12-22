@@ -142,6 +142,8 @@ Never touch these, even when asked casually without a specific plan (the tested 
 - access cards and PIN codes, their flags (`AccessEverywhere`, `Disabled`), validity and links to readers and plans: each can open a door (a TEST card only as `references/access-control.md` allows, with a yes)
 - raw Modbus/HTTP transactions
 - blind calibration (it moves blinds)
+- permissions of users and groups (reading them is fine: `references/reading.md`)
+- replacing a TapHome Bus module (`references/bus-modules.md`: a wrong order deletes the real devices)
 - an interface's line settings or `Port` while devices run on it (Modbus RTU baud rate, a serial port another interface holds), a ZigBee new or reinitialized network, deleting the TapHome Bus or a virtual interface (the app never offers it), device scans of real interfaces and the Modbus bus scanner on a real bus (a scan adds what it finds; the scanner floods the line), the SIP interface's `SipUserMappings` (who gets the doorbell calls), doorbell calls (`MessageDoorbellStateRequest` Answer/Call opens the door station's audio; a SIP INVITE to the Core rings the users' phones), and camera PTZ moves (`references/interfaces.md`)
 - the terminal configuration of TapHome Bus modules that have devices in use (see `references/bus-modules.md`)
 
@@ -175,7 +177,7 @@ Read only the one you need:
   - the device's manual-override setting (`ManualChangeTimeout`)
   - how the app orders priorities
   - the virtual device Interface/Model list
-  - per-type notes from the editors
+  - per-type notes from the editors, and how the Alarm rule arms and disarms
 
   Read it before designing or editing a rule of a type you haven't written before, and when a press or app command "does nothing".
 - `references/core-engine.md`, read from the Core's own source:
@@ -184,6 +186,12 @@ Read only the one you need:
   - Modbus timeouts, retries, register blocks, and when a value turns NaN
 
   Read it when a rule acts unexpectedly, a notification doesn't come, or a Modbus value shows NaN or errors spread across one slave's devices.
+- `references/device-settings.md`, from the source, not tested live:
+  - blinds: travel and tilt times, calibration, why a small change is ignored, the window and sun settings and how the sun rule computes level and slope
+  - safe values (what a bus module does without the Core), dimmer linearization and output types
+  - negated inputs, sensor calibration, minimum time between updates, periodic write, change thresholds, the Wiegand reader's PIN settings
+
+  Read it before changing a service setting, and when blinds stop at the wrong place or the sun rule closes them at the wrong time.
 - `references/device-errors.md`: every device error code with the text the app shows (Slovak and English), severities and specifiers, and which devices answer the error list request.
 - `references/reading.md`:
   - history, device logs and script values
@@ -191,18 +199,20 @@ Read only the one you need:
   - Modbus and bus health
   - meters: consumption per hour, day, month or year from the `SumOrIntegral` statistics, the app's tabs, groups and the rest
   - the Core's IP scanner (which devices are on its LAN; not tried live)
+  - permissions: what the numbers mean and why somebody doesn't see a device
+  - the script abbreviations of all value types (`Te`, `St`, …)
   - the settings pages: users, location, network, exports, access
   - other read-only requests
 - `references/writing.md`:
   - service actions of modules (list and run; the Core doesn't check parameter ranges)
-  - device control action keys
+  - device control action keys, the untested blind ones included
   - virtual devices and device properties, each virtual type's own settings, groups (universal groups need protocol 90)
   - the history toggle and manual override
-  - zones, date periods and exports
+  - zones, favourites and their order, date periods and exports
   - media and week plans
   - which changes the Core broadcasts
 - `references/mqtt.md`: the Core's MQTT Broker interface, Packet Parser MQTT modules (`RootTopic` is the literal subscription filter, so use `prefix/#`), child devices with listener scripts (`RECEIVEDMSG`), debugging with `mqtt-sub.mjs`, and Shelly Gen2 as a publisher.
 - `references/interfaces.md`: every interface of the app's "Add new interface" dialog: model name, what the add request sends, its settings, how devices get onto it (`Message<Interface>ConfigRequest` with the config JSON), free serial ports, the long-running device scan (it adds what it finds at once), what the Core sends as a TapHome Protocol client (scan, poll, SET; tested with an emulator), Modbus TCP, Packet Parser TCP/UDP/FTP and Daikin behaviour on the wire (tested with emulators), Modbus manual transactions, the bus scanner, the template library and how to import a template without the app (`probe/template.mjs`; tested), why RTU over TCP isn't available on protocol 89, the Jablotron full-slot list, ZigBee clusters, and what is tested. IP camera / SIP door station reads (ONVIF device info, streams, scan) are tested live; camera properties include `ControlButtonIdsString` (the buttons under the doorbell video). The Core's built-in SIP server (REGISTER without auth, INVITE from door stations only, ringing via push, audio over the WebSocket or P2P; it doesn't forward to SIP phones) is described from the source.
 - `references/exposed-devices.md`: slave interface types and what `Parameter1`–`6` mean for each, the TapHome API config and device ids (API id ≠ Core id), the Modbus slave register map, and every request. A TEST TapHome Protocol UDP interface and a TEST Modbus TCP slave are tested end to end (add, settings, devices, reads and writes from the LAN, delete; the Modbus register scaling is there); the API interface stays never-touch. TEST devices on the API interface are tested too (explicit API ids, REST reads and writes with range checks, webhook format). The Core accepted a second API interface, which the app forbids, and refreshing its token replaced the existing API token (restored through `Parameter1`): never add one.
 - `references/access-control.md`: readers, cards (flags, `AccessEverywhere`), PIN and card hashes, week plans, links and date ranges, the access log codes, every request, and the safety rules for a TEST card. A TEST card was added, changed, linked and deleted: a new card gets `AccessEverywhere` at once, and -1 (not 0) is the wildcard when reading links.
-- `references/bus-modules.md`: TapHome Bus terminal configuration (the full-list diff that can delete devices), the serial-number scheme, EXT/INT port sensors, the module LED, health, and the live diagnostic data of presence, push-button, Dim4 and KNX modules (reading drains the module's buffer).
+- `references/bus-modules.md`: TapHome Bus terminal configuration (the full-list diff that can delete devices), the serial-number scheme, EXT/INT port sensors, the module LED, health, replacing a module (not tested), and the live diagnostic data of presence, push-button, Dim4 and KNX modules (reading drains the module's buffer).
