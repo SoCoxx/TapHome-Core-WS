@@ -7,7 +7,7 @@
 //           variable-set-value | push-button | push-button-held | cct | hue-brightness | alarm | ...
 //   param   typed like ProtoParameterBase: true/false -> Bool, a number -> Double (what the app sends for
 //           levels, set points, multi-value states and variables), normal|long|double|tripple -> ClickKind.
-//           Force a type with a prefix: int:3  long:3  float:1.5  double:1.5  str:abc  bool:true  click:long
+//           Force a type with a prefix: int:3  long:3  uint16:1000  float:1.5  double:1.5  str:abc  bool:true  click:long
 // env: MODE=cloud (TapHome account from config.json), CORE_IP (overrides config.json host), DRY=1 (print the frame, do not connect), WATCH=<seconds after reply, default 4>
 import { join } from 'node:path';
 import * as P from './proto.mjs';
@@ -29,6 +29,7 @@ function param(s) {
   if (t === 'str') return inner(100, P.fString(1, v));
   if (t === 'int') return inner(101, P.fVarint(1, Number(v)));
   if (t === 'long') return inner(102, P.fVarint(1, BigInt(v)));
+  if (t === 'uint16') return inner(108, P.fVarint(1, Number(v))); // blind-force-*-for-time casts to UInt16
   if (t === 'float') { const b = Buffer.alloc(4); b.writeFloatLE(Number(v)); return inner(111, Number(v) ? Buffer.concat([P.key(1, 5), b]) : Buffer.alloc(0)); }
   if (t === 'bool' || (!t && /^(true|false)$/i.test(v))) return inner(104, P.fBool(1, /^true$/i.test(v)));
   if (t === 'alarm') return inner(105, P.fVarint(1, Number(v))); // AlarmMode enum

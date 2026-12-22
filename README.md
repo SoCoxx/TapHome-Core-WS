@@ -272,6 +272,7 @@ The app sends other keys too:
 node probe/control.mjs <deviceId> set VariableState=1      # REST-style: by ValueLogType name or id
 node probe/control.mjs <deviceId> switch true               # raw action key + typed parameters
 node probe/control.mjs <deviceId> push-button long
+node probe/control.mjs <deviceId> blind-force-down-for-time uint16:1000 false   # force a parameter type
 DRY=1 node probe/control.mjs <deviceId> set 48=1            # print the frame only
 ```
 

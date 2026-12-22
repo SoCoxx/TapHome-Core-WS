@@ -1,6 +1,6 @@
 # Device settings: blinds, safe values, outputs, sensors, readers
 
-What the settings on a device's service page mean, by property key. Compiled from the Core's source (2025.2) and the app's (2026.1); **not tested live** unless a line says so. Settings of virtual devices are in `writing.md`, Modbus and Packet Parser scripts in `interfaces.md`.
+What the settings on a device's service page mean, by property key. Compiled from the Core's source (2025.2) and the app's (2026.1); **not tested live** unless a line says so. Tested on TEST objects (virtual blinds, a Modbus emulator): small changes, the window and sun settings, periodic write, change thresholds and `NegateState`. Anything that needs real bus hardware is not. Settings of virtual devices are in `writing.md`, Modbus and Packet Parser scripts in `interfaces.md`.
 
 ## Reading and changing a setting
 
@@ -45,9 +45,10 @@ The app's calibration wizard measures the times by moving the blind (`MessageTap
 
 ### Why a small change does nothing
 
-The Core drops a blind request from a rule when the difference is too small to drive exactly. A direct change by the user is not filtered.
+The Core doesn't send a blind request from a rule to the hardware when the difference is too small to drive exactly. A direct change by the user is not filtered.
+- **The new value is stored and shown anyway.** On a virtual blind a script rule's 0.54 → 0.56 → 0.52 and level 0.508 → 0.512 all appeared as the blind's value. The filter sits behind it (`Device.SendCoreValuesToDevice`, from the source) and compares with the last value *sent*, so small steps add up until one is large enough. A blind can therefore show a slightly different position than the motor has.
 - **Slope:** the change must be more than 0.05, or go to exactly 0 or 1.
-- **Level:** the change must be more than `(DurationAngleUp / (DurationLevelUp + StartDelayUp) + StartDelayUp / DurationLevelUp) × 1.12`, or go to exactly 0 or 1. With the default times that is about 2.3 %.
+- **Level:** the change must be more than `(DurationAngleUp / (DurationLevelUp + StartDelayUp) + StartDelayUp / DurationLevelUp) × 1.12`, or go to exactly 0 or 1. With the default times that is about 2.3 % (a virtual blind has no times: 1.12 %).
 
 ### Window and sun
 
@@ -68,12 +69,18 @@ Used only by the rule "Prispôsobovanie žalúzií podľa slnka" (BlindsAccordin
 **How the rule uses them:**
 1. **Is the sun on the window?** The sun's azimuth must be between `WindowHorizontalAngle − (90 − OffsetLeft)` and `WindowHorizontalAngle + (90 − OffsetRight)`, and its elevation between `OffsetBottom` and `90 − OffsetTop`. Otherwise the rule asks for nothing.
 2. **Cooling or heating table?** With a thermostat: room above the set point + hysteresis → cooling table, below the set point − hysteresis → heating table, in between the last choice stays. The set point is first shifted by `TemperatureOffset`: minus in Cooling mode, plus in Heating mode. Without a thermostat, Heating mode uses the heating table and every other mode the cooling one.
-3. **Slope:** interpolated between the two nearest elevations, for the sun's position half a `ChangeInterval` ahead. The interpolation always **subtracts** the difference, so it is right only for tables that fall or stay level as the sun rises. In a table that rises with elevation, the slope drops between two points and jumps at the next one.
+3. **Slope:** interpolated between the two nearest elevations, for the sun's position half a `ChangeInterval` ahead. The interpolation always **subtracts** the difference, so it is right only for tables that fall or stay level as the sun rises. In a table that rises with elevation, the slope drops between two points and jumps at the next one. Tested: a table of 30 % at 15° and 70 % at 30° gave 21 % at 18.3° instead of 39 %.
 4. **Level:** with both `LevelCooling` and `LevelHeating` set on the rule, it is one of these two. With them empty it is computed so that the sun reaches at most `SunrayDepth` metres into the room: `1 − (tan(elevation) × SunrayDepth − DistanceFromFloorToWindow) / WindowHeight`, limited to 0–1.
+
+Tested with virtual blinds and the virtual sun variables: the slope (0.556 computed, 0.56 set) and level (0.177, set 0.18) match these formulas and are rounded to 2 decimals. A window facing away, `OffsetBottom` above the sun, both thermostat tables with the hysteresis band, and fixed `LevelCooling`/`LevelHeating` behaved as described. When the rule asks for nothing, the blind keeps its last position.
+
+**Two Core bugs to avoid (both seen live on 2025.2):**
+- **Blinds with different window settings need their own rule each.** The rule remembers one last slope and level for all its blinds. A blind gets its own values only at the planned change times (multiples of `ChangeInterval` from `TimeBegin`). In between, and right after the rule is stored, every blind gets the values calculated last, usually another blind's. In the test (`ChangeInterval` 3, own slopes 0.56 and 0.13) the second blind stood at 0.56 until the planned minute, then got its 0.13, and one minute later the first blind moved to 0.13 too. Blinds with the same direction, obstacles, size and tables can share a rule.
+- **Never store a rule with `Sensitivity` Immediate and no `BrightnessSensorId`.** Its brightness history is empty, the evaluation throws, and the exception ends the clock tick for **every** rule on the Core: daily and week plans, timers and other sun rules stand still until the rule is deleted or disabled, and the rule shows no error. Seen live: no clock-driven rule ran until the rule was deleted, then the next minute worked again. Without a sensor use Low, Medium or High.
 
 **When the rule is active at all** (its own parameters):
 - From half an hour before `TimeBegin` to `TimeEnd` for the brightness check, and only between `TimeBegin` and `TimeEnd` for the calculation (whole hours, local time).
-- With a brightness sensor: `Sensitivity` Immediate compares the current minute with `BrightnessThreshold` (%). Low, Medium and High look at the last 20, 10 and 5 minutes, and at least half of them must be above it. After it drops, the rule holds for `BackToNormalTime`.
+- With a brightness sensor: `Sensitivity` Immediate compares the current minute with `BrightnessThreshold` (%). Low, Medium and High look at the last 20, 10 and 5 minutes, and at least half of them must be above it. After it drops, the rule holds for `BackToNormalTime`, and even with 0 lets go only at the next evaluation (a minute tick or a sensor change).
 - `LowBrightnessActive` keeps the rule going for the rest of the day once it has been active that day. Without a sensor the brightness doesn't matter.
 - A thermostat in error or without a temperature stops the changes.
 
@@ -119,7 +126,7 @@ Example: `"46:0,10:NaN"` pulls a blind up when the Core is gone. An entry that c
 
 | Key | On | Meaning |
 |---|---|---|
-| `NegateState` | switches, reed contacts, push buttons | swaps 0 and 1 between the hardware and the Core, in both directions |
+| `NegateState` | switches, reed contacts, push buttons | swaps 0 and 1 between the hardware and the Core, in both directions (tested on a Modbus switch and reed contact) |
 | `TemperatureCalibration` | temperature sensors | °C **added** to the measured value |
 | `HumidityCalibration` | humidity sensors | percentage points, integer, added |
 | `CO2Calibration` | CO2 sensors | added to the measured value (ppm). Not the same as the sensor's own calibration (`calibrate-co2-sensor`), which needs fresh air |
@@ -131,8 +138,8 @@ A calibration changes only new values. The history keeps the old ones, so note t
 
 ## Modbus and Packet Parser devices
 
-- **`ShouldDoPeriodicWrite`** ("Periodic write", default False): with True, the write script also runs on every regular poll, not only when a value waits to be written. For a slave that forgets its value or falls back without regular writes. It adds a write to every poll of the bus.
-- **`VltEpsilons`**: how much a value must differ from the last one to count as a change (history, log, rules). JSON `[{"Key":<ValueLogType id>,"Value":<epsilon>}]`; empty = the defaults. Raise it on a noisy value that fills the log. The defaults:
+- **`ShouldDoPeriodicWrite`** ("Periodic write", default False): with True, the write script also runs on every regular poll, not only when a value waits to be written. For a slave that forgets its value or falls back without regular writes. It adds a write to every poll of the bus. Tested against an emulator: each poll wrote first and read after, so a restarted slave that had lost its value got it back on the first poll, while a normal switch took over the slave's 0. The other side of it: a change made on the slave itself is overwritten.
+- **`VltEpsilons`**: how much a value must differ from the last one to count as a change (history, log, rules). JSON `[{"Key":<ValueLogType id>,"Value":<epsilon>}]`; empty = the defaults, which the Core then fills in. Raise it on a noisy value that fills the log. Tested on a variable with epsilon 10: 215 → 218 → 222 stayed at 215, 230 was taken, so the comparison is with the last accepted value. The defaults:
 
 | Value type | Epsilon |
 |---|---|

@@ -19,6 +19,7 @@ Read from the decompiled Core 2025.2.32396 (protocol 89): `IftttManager`, `Trigg
 - **Automatic actions (origin `SmartRule`) fill value types.** The highest rule that asks for a value type gets it. Lower rules can still set the *other* value types of the same device (for example a lower rule sets the brightness while a higher one holds the switch state). An action for all value types (`NAorAll`) is skipped once anything is applied.
 - **Passed-through (manual) actions don't stack.** Only the first rule that returns them acts on the output, and rules below it get nothing.
 - **A running timer blocks lower rules** for its value types. Examples are a PWM cycle or a delay started by a higher rule.
+- **One failing rule can stop the others.** A clock tick evaluates all rules with a clock input in one pass, and an exception while a rule updates its state ends the pass for all of them, with only a line in the Core's own log. If all plans and timers stand still at once, look for a rule stored just before (seen live with a sun rule, `device-settings.md`).
 - **Cycle guard.** When a rule's action would make the same rule act on the same device again within one chain of changes, the Core refuses it ("not allowing action Invoke to prevent SR cycling"). A rejected automatic action still takes its value type, so lower rules don't get it either.
 
 ### Default priorities

@@ -31,7 +31,7 @@ DRY=1 node probe/control.mjs <id> set 48=1        # print the frame only
 
 ### All action keys
 
-The other keys the Core accepts (from its source, `HandleMessageDeviceAction`; **not tested**, so each needs a plan):
+The other keys the Core accepts (from its source, `HandleMessageDeviceAction`). The blind keys were **tested on a virtual blind only** (below); on a real blind, and for every other key, each needs a plan:
 
 | Group | Keys | Notes |
 |---|---|---|
@@ -43,6 +43,12 @@ The other keys the Core accepts (from its source, `HandleMessageDeviceAction`; *
 | Fan and light | `fan-level`, `hue-value`, `hue-value-and-state`, `cct-and-brightness` | |
 | Module | `module-identification-start` / `-stop`, `set-module-config` | |
 | Sensor | `calibrate-co2-sensor` | only in a well-aired room, otherwise the sensor reads wrong from then on |
+
+**Tested on a `VirtualBlind`:**
+- `blind-force-down-for-time uint16:1000 false` and `…-up-…` set level 1 and 0 at once. The time must be a UInt16: a plain number goes out as a Double and fails with an `InvalidCastException`, so write it as `uint16:<ms>`.
+- `blind-force-{down,up}-indefinetely-start` set level 1 and 0. The `-stop` keys, `blind-stop` and `blind-alarm-stop` are refused (`Command … not supported by device`), because a virtual blind has nothing to stop. The refusal comes as a reply with the flag Failed, not as an error code.
+- `blind-declare-current-position-as 0.3 0.4` (level, slope) set both values.
+- `blind-level` alone also turns the slats: slope 1 when the level goes up (blind down), 0 when it goes down. Send level first and slope after it to end at a chosen slope.
 
 Forced moves with "ignore borders" run the motor past the stored end positions. They exist for the app's calibration page, not for normal control.
 
@@ -166,13 +172,15 @@ This is the same switch as on the device's statistics page. For a temperature, t
   - **Undo:** send the saved original `Content` back.
   - **Rescaling a scheme to a larger background** (tested live: 1016×601 → 2032×1202, 197 objects). `X`/`Y` are in background pixels, and an object is drawn `Width × Scale × GlobalObjectsScale` wide (`SBaseSchemeObject.GetFinalScale`). So the user uploads the new background in the app and saves (that sets the scheme's `Width`/`Height` and `BackgroundMediaId` and leaves the objects where they were). Then multiply every object's `X` and `Y` by the factor and multiply `GlobalObjectsScale` (`SchemeModel` field 9, a fixed32 float) by it too, leaving `Width`/`Height`/`Scale` alone. Doubling a float changes only its exponent, so the `SerializerValueBytes` varints keep their length and the content stays the same size. The app's global-scale slider allows 10–500 %.
 
-## Favourites and their order (dashboard sets; from the source, not tested)
+## Favourites and their order (dashboard sets)
+
+Tested live on the default zone set with a TEST zone: added at the end, moved up by one, removed by sending the original list. Every change raised the set's `ChangesetId` by 1 and left the other entries alone. Changing a user's own set and `MessageUpdateDashboardContentsRequest` are from the source only.
 
 Which zones, categories and dashboards are favourites, and in what order, is stored in **dashboard sets**, one per user and type. In the configuration they are `DashboardSets[] {UserId, DashboardIdsString (comma-separated guids), ChangesetId, TypeId}`.
 
 - **Request:** `{"$type":"MessageUpdateDashboardSetRequest","UserId":"00000000-0000-0000-0000-000000000000","DashboardSet":["<guid>",…],"DashboardSetTypeId":1}`. Types: 0 dashboards, 1 zones, 2 categories.
-- **The empty guid is the default set, which everybody shares.** The app's "add to favorites" and "remove from favorites" change that one. A real user's guid changes only that user's own set; an unknown one is refused (`ErrorCode` 6).
-- **The list replaces the whole set.** Read the current one first, change only the entry you mean to, and keep the old list for undo. A zone left out is not deleted, it only moves under "other".
+- **The empty guid is the default set, which everybody shares.** The app's "add to favorites" and "remove from favorites" change that one. A real user's guid changes only that user's own set; an unknown one is refused (`ErrorCode` 6, tested). **Don't send a real user's guid:** if that user has no own set, this creates one, and it can't be removed again (see `MessageDeleteDashboardSetRequest` below).
+- **The list replaces the whole set.** Read the current one first, change only the entry you mean to, and keep the old list for undo. A zone left out is not deleted, it only moves under "other". Deleting a zone takes it out of the default set by itself (tested).
 - The Core broadcasts the new set, so open apps show it at once. Everybody sees a change of the default set, so ask first.
 - `MessageDeleteDashboardSetRequest {UserId}` does nothing on a 2025.2 Core, although it answers Ok.
 - **Several dashboard contents at once:** `MessageUpdateDashboardContentsRequest {DashboardContents: {"<guid>": <bytes>}}` (protocol 41). The rules for editing content (above) apply to each. An unknown guid is skipped without an error.
