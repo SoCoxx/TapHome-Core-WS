@@ -212,7 +212,7 @@ How it runs (from the Core's source, tested live with a virtual alarm, motion se
 - 19 `Sensitivity`: SensitivityKind (default Medium)
 - 20 `AllowNoneMode`: bool (default true)
 
-**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops every clock-driven rule on the Core, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun").
+**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops the minute tick for the Core's other rules, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun").
 
 The window's direction, obstacles, size and the slope tables are settings of each **blind**, not of the rule. They, and how the rule computes level and slope, are in `device-settings.md`, "Window and sun".
 
