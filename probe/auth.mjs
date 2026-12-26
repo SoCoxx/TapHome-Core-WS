@@ -121,17 +121,22 @@ if (!candidates.length) die('no salt candidate found in TapHome.Core.Lib.Passwor
 if (candidates.length > 1) console.log(`[auth] ${candidates.length} candidates; trying the longest first`);
 
 const { tagMap } = loadSchema();
-let salt = null;
+let salt = null, rejected = '';
 for (const c of candidates.slice(0, 3)) {
   try {
     const s = await openSession({ host: cfg.host, cred: cfg.cred(), salt: c, tagMap, log: () => {}, sessionFile: cfg.sessionFile, fresh: true });
     s.close(); salt = c; break;
   } catch (e) {
-    if (/LoginResult/.test(e.message)) { console.log(`[auth] candidate rejected (${e.message})`); continue; }
+    if (/LoginResult/.test(e.message)) {
+      rejected = e.message;
+      console.log(`[auth] candidate rejected (${rejected})`);
+      if (/LoginResult=[35]$/.test(rejected)) break; // WrongLogin, Deleted: another salt can't help
+      continue;
+    }
     die(`[auth] could not reach the Core at ${cfg.host}: ${e.message}`);
   }
 }
-if (!salt) die('[auth] login failed with every candidate: check "username" and "password" in config.json');
+if (!salt) die(`[auth] ${rejected}: check "username" and "password" in config.json (2 wrong password, 3 no such user, 5 deleted user)`);
 
 // keep the file's layout: replace the value in place, or add the key after "password"
 let text = readFileSync(cfg.file, 'utf8');
