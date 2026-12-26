@@ -388,6 +388,16 @@ Tested live on protocol 89 (`LinkSmartRuleParametersV10`) with one master and tw
 - 1 `PushButtonIds`: List<int>
 - 2 `BlindIds`: List<int>
 
+Tested live on protocol 89 (`OnePushButtonBlindControlSmartRuleParametersV11`, Version 11, default priority 100) with virtual blinds and slides:
+
+- **Blind with slats, long press:** runs fully down with the slats closed, or fully up; each long press reverses the direction. From a middle position it goes the opposite way to the last run. There is no "move while held" and no way to choose a partial height other than stopping the run.
+- **Blind with slats, short press:** turns the slats by 20 %. The direction turns round only at the end of the range, so after one step too many you have to go through the whole range. A short press never moves the height.
+- **Slide or roller blind without slats:** a short press alternates fully down and fully up; a long press does nothing.
+- **Stop:** a short press while the blind moves stops it (from the source; a virtual blind jumps at once, so this was not seen live). With slats, a short press within 1.5 s of the previous short one counts as another slat step, not as a stop.
+- **Several blinds in one rule** go the same way on a long press, but each slat step starts from the blind's own angle, so different angles stay different until one reaches the end.
+- **Don't mix blinds with slats and slides in one rule:** the slide then reacts only to the long press.
+- Double and triple presses do nothing, so another rule can use them on the same button. The actions are one-time, and the log names the rule and the user.
+
 ### 21 OpenBlindsOnSensorTrigger — „Umožniť vstup“
 `OpenBlindsOnSensorTriggerParameters`
 
