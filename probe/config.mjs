@@ -10,6 +10,7 @@ export function loadConfig() {
   const file = resolve(process.env.TAPHOME_CONFIG || join(REPO, 'config.json'));
   if (!existsSync(file)) throw new Error(`no ${file}: copy config.example.json to config.json and fill it in`);
   const c = JSON.parse(readFileSync(file, 'utf8'));
+  if (process.env.TAPHOME_PASSWORD) c.password = process.env.TAPHOME_PASSWORD; // so that it needn't be in the file
   const base = dirname(file);
   const path = (p) => (p ? resolve(base, p) : null);
   const need = (v, name) => { if (!v) throw new Error(`${file}: "${name}" is not set`); return v; };

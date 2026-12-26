@@ -90,6 +90,7 @@ function typeStrings(buf, ns, name) {
 
 const cfg = loadConfig();
 const raw = JSON.parse(readFileSync(cfg.file, 'utf8'));
+if (process.env.TAPHOME_PASSWORD) raw.password = process.env.TAPHOME_PASSWORD; // as in config.mjs
 const cmd = process.argv[2];
 
 if (cmd === 'logout') {

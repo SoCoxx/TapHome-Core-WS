@@ -44,7 +44,7 @@ export function versionDiffs(live, tested = TESTED.core) {
 }
 
 function deviceId() {
-  const f = join(dirname(fileURLToPath(import.meta.url)), 'device-id.txt');
+  const f = process.env.TAPHOME_DEVICE_ID_FILE || join(dirname(fileURLToPath(import.meta.url)), 'device-id.txt');
   if (!existsSync(f)) writeFileSync(f, randomBytes(16).toString('hex'));
   return readFileSync(f, 'utf8').trim();
 }
