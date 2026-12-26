@@ -96,31 +96,9 @@ An example of various Claude Code interactions in VS Code
 
 
 
-## Using it as an MCP server (read-only)
+## Using it as an MCP server
 
-`mcp/server.mjs` offers a small, fixed set of functions to any MCP client on this computer, such as Claude Code or Claude Desktop. Claude needs neither a terminal nor the skill for it. **It can only read**: it has no tool that switches a device, changes the configuration or sends a request of Claude's choice.
-
-| Tool | What it does | Runs |
-|---|---|---|
-| `find` | devices, rules, zones and categories by name, with live values | `find.mjs` |
-| `explain_device` | why a device did or didn't change: log, rules, blocking conditions | `why.mjs` |
-| `get_rule` | one smart rule: script, condition, status, errors, last run | `rule.mjs` |
-| `history` | recorded values with a summary (from the Core only, not the cloud) | `history.mjs` |
-| `read_docs` | the skill's reference files, by topic and section (without the ones about writing) | (offline) |
-
-Finish [Setup](#setup) first. The server uses the same `config.json` and stored session.
-
-- **Claude Code:** `claude mcp add --scope user taphome -- node <clone>/mcp/server.mjs`
-- **Claude Desktop:** in Settings → Developer → Edit Config, add the following, then restart the app:
-  ```json
-  { "mcpServers": { "taphome": { "command": "node", "args": ["<clone>/mcp/server.mjs"] } } }
-  ```
-
-Good to know:
-- **Privacy:** what a tool returns (device names, values, logs, rule scripts) goes to the model you use. The credentials in `config.json` are never returned. Passwords and tokens written inside rule scripts are masked by pattern, which can miss an unusual form.
-- **Who sees what:** the server reads with the Core user from `config.json`, so everybody who can start it sees everything that user sees. It listens on no network port.
-- **In Claude Code the MCP server doesn't restrict Claude's other tools.** With a terminal and the skill, Claude can still use the write tools of this repository.
-- **Test:** `node mcp/test.mjs` runs without a Core. `--live` also calls every tool on yours.
+[TapHome-MCP](https://github.com/SoCoxx/TapHome-MCP) is a read-only MCP server built on the tools of this repository. It lets Claude Code or Claude Desktop find devices, explain why something switched, show smart rules and read value history, without a terminal and without the skill. It uses the `config.json` of this clone; see its README for the setup.
 
 ## Tools
 
