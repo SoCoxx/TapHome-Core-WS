@@ -268,25 +268,38 @@ export async function connect({ offline = !!process.env.OFFLINE } = {}) {
   const tagMap = schema.tagMap;
   const s = await openSession({ ...cfg.session(), tagMap, log: () => {} });
   const conf = dec.message(s.reconnectRaw, 'MessageBase');
-  // send one request and return its decoded reply (null on timeout). Unrelated messages that arrive meanwhile are dropped.
-  async function ask(req, { timeout = 15000 } = {}) {
-    const rid = s.newRequestId();
-    s.conn.sendBinary(enc.message({ ...req, RequestsId: rid }, 'MessageBase'));
+  // send one request and return its decoded reply (null on timeout). Unrelated messages that arrive meanwhile are dropped,
+  // or handed raw to each(). send() is ask() for a body that is already encoded.
+  const rawParts = (raw) => { const m = P.unwrap(raw, tagMap); return m.tag === 383 ? P.all(m.body, 1).map((f) => f.v) : [raw]; }; // 383 = container of several messages
+  async function exchange(frame, rid, { timeout = 15000, each = null } = {}) {
+    s.conn.sendBinary(frame);
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
       let raw;
       try { raw = await s.next(500); } catch { continue; }
       if (!raw) return null;
-      const m = P.unwrap(raw, tagMap);
-      const parts = m.tag === 383 ? P.all(m.body, 1).map((f) => f.v) : [raw]; // container of several messages
-      for (const r of parts) {
+      let reply = null;
+      for (const r of rawParts(raw)) {
         const u = P.unwrap(r, tagMap);
-        if (u.requestsId === rid && u.type === P.TYPE.Response) return dec.message(r, 'MessageBase');
+        if (u.requestsId === rid && u.type === P.TYPE.Response) reply = r; else each?.(r);
       }
+      if (reply) return dec.message(reply, 'MessageBase');
     }
     return null;
   }
-  return { conf, idx: makeIndex(conf, T), live: true, ask, locationId: s.locationId, versions: s.versions, requireTested: s.requireTested,
+  const ask = (req, opts) => { const rid = s.newRequestId(); return exchange(enc.message({ ...req, RequestsId: rid }, 'MessageBase'), rid, opts); };
+  const send = (tag, body, opts) => { const rid = s.newRequestId(); return exchange(P.wrap(tag, body, rid), rid, opts); };
+  // take what arrives during the next ms milliseconds
+  async function listen(ms, each = null) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      let raw;
+      try { raw = await s.next(Math.max(1, Math.min(500, ms - (Date.now() - t0)))); } catch { continue; }
+      if (!raw) return;
+      if (each) for (const r of rawParts(raw)) each(r);
+    }
+  }
+  return { conf, idx: makeIndex(conf, T), live: true, ask, send, listen, locationId: s.locationId, versions: s.versions, requireTested: s.requireTested,
     close() { s.close(); setTimeout(() => process.exit(0), 300); } };
 }
 

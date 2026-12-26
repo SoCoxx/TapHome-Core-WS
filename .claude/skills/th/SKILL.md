@@ -78,6 +78,7 @@ The tools below are the building blocks; use them for what the composite tools d
 | Any single request, read-only by default | `ask.mjs '<json>'` (or `@file.json`). It refuses non-read requests unless `--write`, and a message newer than the Core's protocol (exit 4, see `references/reading.md`). `DRY=1` encodes only; `WATCH=<s>` keeps listening; `RAW=1` prints raw JSON. It pretty-prints history points, device logs and script values |
 | Switch or set a device | `control.mjs <deviceId> set <ValueLogType>=<value>`, or a raw action key (`switch true`, `push-button long`, `module-led-start`) |
 | Edit a smart rule | `rule-edit.mjs pull\|push\|restore <ruleId> [--send]` |
+| Prepare a change (devices, or create/edit/delete/undo any rule) as a checked plan, then carry it out | `change.mjs plan <request.json>`, and after the user approved the plan `change.mjs apply <plan.json>`. Puts the previous version back when the Core can't parse the script |
 | Create, rename or delete a rule (TEST names only) | `rules-write.mjs` |
 | Create or update complete rules of any type, several at once, e.g. to swap priorities (TEST names only) | `rules-full.mjs <file.json> [--send]` (without `--send` it only checks the encoding) |
 | Create, rename or delete a virtual device or variable (TEST names only) | `devices-write.mjs` |

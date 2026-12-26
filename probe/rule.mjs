@@ -4,10 +4,12 @@
 //   - the current value of every variable it reads, and of the devices that wake it
 //   - its errors, and for script rules the debugger's last run (variable values per step)
 //
-// Usage: node rule.mjs <rule id | name words>
-import { connect, connIds, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
+// Usage: node rule.mjs <rule id | name words> [--definition]
+//   --definition   only the stored definition as JSON, without the fields the Core derives (see change.mjs)
+import { J, connect, connIds, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
 
-const query = process.argv.slice(2).join(' ');
+const args = process.argv.slice(2), definition = args.includes('--definition');
+const query = args.filter((a) => a !== '--definition').join(' ');
 if (!query) { console.error('usage: node rule.mjs <rule id | name words>'); process.exit(2); }
 
 const th = await connect({ offline: false });
@@ -15,6 +17,12 @@ const { idx } = th;
 let r;
 try { r = idx.resolveRule(query); } catch (e) { console.error(e.message); th.close(); process.exit(1); }
 
+if (definition) {
+  const { TriggerInputs, LimitingConditionInputs, Priorities, ChangesetId, ...d } = r;
+  console.log(J(d, 1));
+  th.close();
+  await new Promise(() => {}); // close() ends the process
+}
 console.log(idx.describeRule(r));
 for (const [k, v] of Object.entries(ruleTexts(r))) {
   if (k === 'ConditionFormula') continue; // describeRule prints it already

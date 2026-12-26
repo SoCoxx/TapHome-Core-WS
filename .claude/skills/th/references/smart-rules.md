@@ -41,7 +41,7 @@ A typical pattern: several rules drive the same output, each gated by a formula 
 `ActionModel {ActionType: DeviceAction | NotifyAction, Parameters}`. A device action, written the way the app writes it (copy this shape):
 
 ```json
-{ "ActionType": "DeviceAction", "Parameters": { "$type": "DeviceActionParameters",
+{ "ActionType": "DeviceAction", "Parameters": { "$type": "DeviceActionParametersV1",
   "ValueLogTypeValueRequests": [ { "ActionType": "Off", "ValueLogType": "SwitchState", "Parameters": {}, "ForceOneTimeOnly": true } ],
   "OutputDeviceId": 123 } }
 ```
@@ -192,7 +192,7 @@ Gotchas:
       - **A sensor without a usable value counts as too hot** (tested 2026-12-21, each with its own TEST limiter and switch): a virtual temperature sensor with `Temperature` "NaN" (`RealTemperature` NaN, no error), a virtual thermostat with its sensor unlinked (NaN and `MissingTemperatureSensor`), and a Packet Parser temperature sensor at 25 °C with a device error (read script `ADDERROR("…"); RETURN(25);`) each switched their switch off at once. So a sensor in error forces the devices off even with a valid temperature below the limit. **When the sensor recovers, the limiter lets go at once** (tested with NaN → 21 °C and with the thermostat's sensor linked again): a switch that another rule holds on went back on, a switch without another rule stayed off. While the limiter acts, a switch-on from the app is refused (reply without `Handled`). The limit is inclusive: 28 trips a `MaxTemperature` of 28, 27.9 releases it, there is no hysteresis.
   - Several rules can go in one 299 request (repeated field 1); the reply is one Ok and the 300 broadcast carries each stored rule.
   - An equation rule without actions is stored but gets a `MissingAction` error.
-  - Tool: `node probe/rules-full.mjs <file.json> [--send]`, with one `TriggerModel` or an array in the file. It encodes strictly, checks decode-back, refuses names not starting with `TEST ` (and an `Id` that is not a live TEST rule), sends one 299 request and prints each stored rule from the 300 broadcast. For a real rule the user asked for, use the same steps with a one-off script, or `rule-edit.mjs` for an existing rule.
+  - Tool: `node probe/rules-full.mjs <file.json> [--send]`, with one `TriggerModel` or an array in the file. It encodes strictly, checks decode-back, refuses names not starting with `TEST ` (and an `Id` that is not a live TEST rule), sends one 299 request and prints each stored rule from the 300 broadcast. For a real rule the user asked for, use `change.mjs` (plan, the user's approval, apply).
   - A free id of a deleted rule may be reused. The reconnect keeps deleted rules as `IsDeleted` entries, and a new rule takes over such an id, so after create and delete `diff.mjs` shows the old deleted entry renamed (for example "Akcia: Stlačenie …" → "TEST …"), with `IsDeleted` true before and after. That is not a change to a live rule.
 
 **Tested sequence (all reverted):**

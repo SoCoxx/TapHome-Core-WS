@@ -98,7 +98,7 @@ An example of various Claude Code interactions in VS Code
 
 ## Using it as an MCP server
 
-[TapHome-MCP](https://github.com/SoCoxx/TapHome-MCP) is a read-only MCP server built on the tools of this repository. It lets Claude Code or Claude Desktop find devices, explain why something switched, show smart rules and read value history, without a terminal and without the skill. It works on its own: it carries copies of the tools, the schema and the reference files it needs. After changing one of them here, run `node sync.mjs` there.
+[TapHome-MCP](https://github.com/SoCoxx/TapHome-MCP) is an MCP server built on the tools of this repository. It lets Claude Code or Claude Desktop find devices, explain why something switched, show smart rules and read value history, without a terminal and without the skill. When the user allows it, it also controls devices and changes smart rules (`probe/change.mjs`), each time after an approval in the browser. It works on its own: it carries copies of the tools, the schema and the reference files it needs. After changing one of them here, run `node sync.mjs` there.
 
 ## Tools
 
@@ -362,6 +362,15 @@ node probe/rules-write.mjs delete <ruleId>
 - **Simple edits:** the reconnect hands over each rule's original bytes, so a top-level change such as `IsEnabled` (field 5) or `Name` (3) can be patched into the blob and sent back as is.
 
 Test: a disabled rule was created on a push button. It got the id of a deleted tombstone, and the Core filled in its `TriggerInputs`. The rule was then renamed (changeset +2) and deleted, after which it was a tombstone again. `rules-write.mjs` renames or deletes only rules whose name starts with `TEST `. Before sending, it decodes the frame back and aborts if the result differs from what was intended.
+
+### Changes with an approval in between (`probe/change.mjs`)
+
+For a program that shows a change to the user before it happens, as TapHome-MCP does. `plan` checks a request against the live Core and prints it as JSON (texts and field diff before and after, and the bytes to send); `apply` carries out exactly that plan. It controls devices and creates, edits, deletes and restores rules of any name. The request formats are described at the top of the file.
+```
+node probe/change.mjs plan request.json > plan.json    # sends nothing
+node probe/change.mjs apply plan.json                  # only after the user approved the plan
+```
+`apply` refuses when the rule changed on the Core in the meantime. The Core stores a script that doesn't parse, too, and reports it about a second later (`TriggerErrorCode` 201 `FormulaParseException`); `apply` then puts the previous version back, or deletes the new rule. Tested live on 2026-12-26 on TEST devices and an Equation rule: create, edit, delete, undo of each, an outdated plan, and a broken formula in a new and in an existing rule.
 
 ### Full rule editing (`probe/rule-edit.mjs`)
 
