@@ -95,7 +95,7 @@ The app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId,
   - The rule's "Limit" page holds `ActiveTimeEnabled`/`ActiveTimeStart`/`ActiveTimeEnd`. These are offsets from midnight; 31 h means 07:00 the next day ("Pohybový senzor môže spustiť svetlá iba v časovom intervale…"). It also holds the brightness sensor and threshold ("Jas je menší ako").
 - **Switch (32).** The lists are actions for "Zapnuté", for "Vypnuté", and for "Zapnúť / vypnúť" (`ToggleActions`, one-time on every change).
 - **Script (45).** The script runs when a variable marked as trigger changes ("Spúšťač"), or when `PushButtonId` is pressed. Per the app: "Skript smart rule vráti držiacu akciu, pokiaľ nie je tlačidlo nastavené ako spúšťač alebo niektoré vstupné premenné nie sú spúšťačom": a script with no button and no trigger variable holds its outputs. Assignments use `:=`, and expressions are separated by `;`. The function list is in the app's `ScriptHelper.cs`.
-- **Formula (12).** `EvaluationMode` is `OnAnyInputChanged` or `OnCustomEvent` (`EventDeviceId`).
+- **Formula (12).** `EvaluationMode` is `OnAnyInputChanged`, or „on a button press“ with the button in `EventDeviceId`. The stored model calls the second one `OnUniversalTrigger`, the Core's source `OnCustomEvent`.
 - **Evaluation (11), "Rovnica".**
   - `TrueActions`/`FalseActions`.
   - The optional `DurationMin`/`DurationMax`/`GracePeriod` are time settings for the TRUE result.
@@ -111,7 +111,7 @@ The app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId,
   - `InputMode` is Full ("Každý deň je iný"), WorkdaysWeekends or SingleDay.
   - `Minutes` maps a minute key to an index into `Actions`. WorkdaysWeekends: workdays 0–1439, weekend 1440–2879 (tested live 2026-12-13; the stored rule applies the current slot at once).
 - **KeepDefaultValues (14), "Nastaviť predvolenú hodnotu".** Hold-only actions. Meant as the lowest-priority fallback on an output.
-- **Link (18).** `MastersIds` control the `SlavesIds` and each other.
+- **Link (18).** `MastersIds` control the `SlavesIds` and each other, but only when a person switches the master (see the catalog entry).
 - **PushButtonBlindControl (25).** `PressType` is ShortPress, ShortAndLongPress or MoveWhileHeld. `OnlyAngle` restricts the buttons to the slat angle.
 - **SimpleAlarm (30) / EmergencyAlarm (9).** Notify when `SensorsIds` trip while `AlarmStateSwitchId` is on.
 - **Watchdog (36).** Toggles `TargetDeviceId` every minute.
@@ -237,6 +237,13 @@ No editor page in the app (old or internal type).
 - 4 `StartupDelay`: TimeSpan
 - 5 `ActivatedSwitchState`: bool (default true)
 
+Tested live on protocol 89 (`DelayedAirVentSmartRuleParametersV10`, default priority 95) with `StartupDelay` 5 s and `Duration` 10 s:
+
+- An input shorter than `StartupDelay` does nothing. A longer one switches the target on after 5 s, and the target goes off 10 s after the input went off.
+- **The input coming back during the run-out keeps the target on without a gap**, also when the run-out ends before the new start delay does. A pulse shorter than `StartupDelay` during the run-out does not extend it.
+- **Switched off by hand while the input is on**, the target stays off for the rest of that run (manual override -2).
+- **Switched on by hand without the input, it stays on**: the rule only switches off what followed its own input. For a fan with a wall button that needs a limit, use another rule (e.g. a countdown timer).
+
 ### 7 DeviceStatusNotificationTrigger — „Notifikácia o chybe zariadenia“
 `DeviceStatusNotificationTriggerParameters`
 
@@ -256,6 +263,8 @@ No editor page in the app (old or internal type).
 
 - 1 `SensorsIds`: List<int>
 - 2 `AlarmStateSwitchId`: int?
+
+The app no longer offers this type for new rules. Its notification works as in Simple alarm (30): fixed, audible, to everyone. It has no start delay. From the source, not tripped live.
 
 ### 10 EquithermicRegulationTrigger — „Ekvitermická regulácia“
 `EquithermicRegulationTriggerParameters`
@@ -294,6 +303,15 @@ No editor page in the app (old or internal type).
 - 3 `EvaluationFormula`: string
 - 4 `EvaluationMode`: EvaluationModeEnum
 - 5 `EventDeviceId`: int?
+
+Tested live on protocol 89 (`FormulaSmartRuleParametersV13`, Version 13, default priority 8):
+
+- **On any input change** the rule holds its output. A value set by hand stays only until the next input change.
+- **On a button press** (`EvaluationMode` `OnUniversalTrigger`, `EventDeviceId`) the output is written once and nothing is held. Short and long presses both count.
+- **`IF` without an ELSE writes NaN** when the condition is false, and no rule error is shown. To keep the value, return `LastState`: `IF(Va > 5, Va, LastState)`.
+- **A script error writes NaN too**, and shows as a rule error (`FormulaEvaluationException` or `FormulaParseException`) that clears itself with the next good result.
+- **`LastState` is the script's previous result, not the output's current value.** A value set by hand is ignored: after a reset to 0 the counter went on from 56 to 66. It starts as NaN after the rule is stored.
+- **In button mode the script also runs at every input change**, only without writing. A counter such as `LastState + 1` therefore also counts the input changes (4 changes and 1 press added 5). To count presses, add the output as an input variable and use it instead of `LastState` (not tried), or use a Script rule.
 
 ### 13 HysteresisControlTrigger — „Hysterézny regulátor teploty“
 `HysteresisControlTriggerParameters`
@@ -342,6 +360,13 @@ No editor page in the app (old or internal type).
 - 1 `MastersIds`: List<int>
 - 2 `SlavesIds`: List<int>
 
+Tested live on protocol 89 (`LinkSmartRuleParametersV10`) with one master and two slaves, a switch and a dimmer:
+
+- **The slaves follow only a person**: the app, or a button (also through a push-button rule). **When another smart rule switches the master, the slaves don't move** (a Switch rule changed the master, the slaves stayed). For outputs that must always go together, put both into the actions of the same rule.
+- The link is one-way. A slave switched by hand stays different, also when the master is told to go to the state it already has, until the master really changes. For both directions list both devices in `MastersIds`.
+- A dimmer slave goes on at its last level (40 % came back as 40 %).
+- Nothing is held, and the slaves' log names the link rule and the user.
+
 ### 19 MultiValueSwitchTrigger — „Nastavte akcie na základe hodnoty Viac-hodnotový prepínač“
 `MultiValueSwitchTriggerParameters`
 
@@ -371,6 +396,13 @@ No editor page in the app (old or internal type).
 - 3 `RolldownDelay`: TimeSpan (default 2 h)
 - 4 `HasRolldownDelay`: bool
 - 5 `ForceAutomaticMode`: bool (default true)
+
+Tested live on protocol 89 (`OpenBlindsOnSensorSmartRuleParametersV11`, Version 11, default priority 90) with a virtual blind and a reed contact:
+
+- **Opening the door** moves the blind fully up (level 0, slope 0). **Closing it** returns the blind to its previous level and slope, at once or after `RolldownDelay` when `HasRolldownDelay` is set.
+- Reopened during the delay, the blind stays up and the delay starts again at the next closing.
+- **Moved down by hand while the door is open, the blind goes down**: the rule does not protect an open door against a person. With `ForceAutomaticMode` the closing moved it up again, and after the delay it went to the position from before the opening, not to the one set by hand.
+- By the source only a reed contact works as the sensor; anything else ends in "Unsupported sensor value log type" (not tried live).
 
 ### 22 PresenceSimulationTrigger — „Simulácia prítomnosti“
 `PresenceSimulationTriggerParameters`
@@ -442,6 +474,13 @@ Both are device properties (`LongPressDuration`, `ClickSpeed`), not rule fields.
 - 2 `DesiredTemperature`: double (default 25.0)
 - 3 `ThermostatIds`: List<int>
 
+Tested live on protocol 89 (`ReduceHeatingSmartRuleParametersV10`, default priority 110) with a virtual thermostat and a reed contact:
+
+- While any contact is open, the rule holds `DesiredTemperature` as the set point, with no delay.
+- **The rule does not remember the original set point.** After closing, the thermostat goes back only if another rule with a lower priority holds a value (a week schedule, a Switch rule, …). Without one the set point stayed at the reduced 16 °C.
+- **It also raises a lower set point** (12 → 16 °C). The default is 25 °C, meant for cooling; for heating set it well below the normal temperature.
+- A set point changed by hand while the window is open applies, and heating runs with the window open. On closing, the other rule's value returns; without another rule the hand-set value stays.
+
 ### 29 SensorNotificationTrigger — „Notifikácia“
 `SensorNotificationTriggerParameters`
 
@@ -458,6 +497,12 @@ Both are device properties (`LongPressDuration`, `ClickSpeed`), not rule fields.
 - 2 `IgnoreInitialDevices`: bool (default false)
 - 3 `SensorsIds`: List<int>
 - 4 `AlarmStateSwitchId`: int?
+
+From the source, not tripped live, because **every alarm notifies all users on all their phones, audibly**. The notification is fixed ("Alarm", tripped by …); receivers, sound and text can't be set in the rule. Don't test it without telling everybody first.
+
+- `AlarmStateSwitchId` arms it. After `StartDelay` it also reports sensors that are already open, unless `IgnoreInitialDevices` is set.
+- It only notifies, it switches nothing. For a siren or other actions use Alarm (2).
+- Default priority 90.
 
 ### 31 SunEventTrigger — „Východ / západ slnka“
 No editor page in the app (old or internal type).
