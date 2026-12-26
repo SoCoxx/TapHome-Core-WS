@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 // The tools read the committed schema/taphome-schema.json. build-schema.mjs regenerates it from the decompiled
 // TapHome.Core.Lib.Model sources (only needed when TapHome changes the protocol).
-export const SCHEMA_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'schema', 'taphome-schema.json');
+// The folder is schema/ next to probe/, or shared/schema/ one level up in TapHome-MCP, which has a copy of these tools.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const SCHEMA_DIR = [join(ROOT, 'schema'), join(ROOT, '..', 'shared', 'schema')].find((d) => existsSync(d)) ?? join(ROOT, 'schema');
+export const SCHEMA_FILE = join(SCHEMA_DIR, 'taphome-schema.json');
 let cached = null;
 export function loadSchema(file = SCHEMA_FILE) {
   if (file === SCHEMA_FILE && cached) return cached;

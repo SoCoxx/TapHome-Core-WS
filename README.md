@@ -98,7 +98,7 @@ An example of various Claude Code interactions in VS Code
 
 ## Using it as an MCP server
 
-[TapHome-MCP](https://github.com/SoCoxx/TapHome-MCP) is a read-only MCP server built on the tools of this repository. It lets Claude Code or Claude Desktop find devices, explain why something switched, show smart rules and read value history, without a terminal and without the skill. It uses the `config.json` of this clone; see its README for the setup.
+[TapHome-MCP](https://github.com/SoCoxx/TapHome-MCP) is a read-only MCP server built on the tools of this repository. It lets Claude Code or Claude Desktop find devices, explain why something switched, show smart rules and read value history, without a terminal and without the skill. It works on its own: it carries copies of the tools, the schema and the reference files it needs. After changing one of them here, run `node sync.mjs` there.
 
 ## Tools
 
@@ -747,3 +747,7 @@ The round trips stay byte-identical with these fixes:
 - A property whose `{` is on the next line used to be skipped. That lost fields in 10 classes, e.g. `ScriptLastRunValues.ValuesParameter`, `DataType.*` and the service-attribute messages.
 - `KeyValuePair<K,V>` is a `{1 Key, 2 Value}` message.
 - `HistoryItemsSession` uses hard-coded field numbers (see History). `build-schema.mjs` adds them, so they are in the committed schema.
+
+## License
+
+[MIT](LICENSE) for the code and texts written for this repository. **Exception:** it does not cover `schema/taphome-schema.json`, which was extracted from the TapHome app (see [schema/NOTICE.md](schema/NOTICE.md)), nor anything else that belongs to TapHome.

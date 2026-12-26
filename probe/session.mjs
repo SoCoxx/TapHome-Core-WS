@@ -8,12 +8,13 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as P from './proto.mjs';
 import { connectRaw, messageStream } from './rawws.mjs';
+import { SCHEMA_DIR } from './schema.mjs';
 
 // schema/tested.json: what this client sends (client) and the Core it was last tested against (core). TapHome changes
 // the protocol from time to time, so every session compares the Core's reconnect reply with it: on any difference,
 // reads go on with a warning and writes are refused (UNTESTED_OK=1 overrides). node probe/version.mjs checks a new
 // Core and records it as tested.
-export const TESTED_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'schema', 'tested.json');
+export const TESTED_FILE = join(SCHEMA_DIR, 'tested.json');
 export const TESTED = JSON.parse(readFileSync(TESTED_FILE, 'utf8'));
 const SW_VERSION = TESTED.client.softwareVersion;
 const PROTO_VER = TESTED.client.protocolVersion;
