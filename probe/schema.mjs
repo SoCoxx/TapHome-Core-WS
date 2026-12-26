@@ -198,7 +198,23 @@ function secondsToTicks(s) {
   return m[1] ? -t : t;
 }
 
+// A field may name a nested enum with its class ("FormulaSmartRuleParameters.EvaluationModeEnum"), while the
+// schema lists enums by their short name. Returns the enums with those qualified names added.
+function withQualifiedEnums(classes, enums) {
+  const out = { ...enums };
+  for (const c of Object.values(classes)) {
+    for (const f of Object.values(c.fields)) {
+      for (const q of f.type.match(/\w+(?:\.\w+)+/g) || []) {
+        const short = q.split('.').pop();
+        if (enums[short] && !out[q] && !classes[short]) out[q] = enums[short];
+      }
+    }
+  }
+  return out;
+}
+
 export function makeDecoder({ classes, enums }) {
+  enums = withQualifiedEnums(classes, enums);
   const num = (big) => (big >= BigInt(Number.MIN_SAFE_INTEGER) && big <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(big) : big.toString());
 
   function scalar(type, fmt, x) {
@@ -399,6 +415,7 @@ function guidEncode(s) {
 }
 
 export function makeEncoder({ classes, enums }, { strict = false } = {}) {
+  enums = withQualifiedEnums(classes, enums);
   const parentOf = {};
   for (const [name, c] of Object.entries(classes)) for (const sub of Object.values(c.includes)) parentOf[sub] ||= name;
   const rootOf = (cls) => { let r = cls; while (parentOf[r] && parentOf[r] !== r) r = parentOf[r]; return r; };
