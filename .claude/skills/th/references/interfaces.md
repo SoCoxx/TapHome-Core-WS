@@ -27,7 +27,8 @@ MQTT Broker and Packet Parser MQTT modules have their own file (`mqtt.md`), and 
 ### Modules (`BaseModulePage`)
 
 - **Rename:** `MessageUpdateDeviceNameRequest` on the module. **Delete:** `MessageDeleteDeviceRequest` on the module (ZigBee: leave instead).
-- **Module variables** (Modbus and Packet Parser): a device property holding a JSON list of `FormulaVariable` `{Name, ValueTypeId, NumericValue, StringValue}`. The property is `ModuleVariables` on Modbus modules and `CustomVariables` on Packet Parser modules. Collection variables need Core protocol 93 (Modbus). A module script may assign them; child scripts read them.
+- **Module variables** (Modbus and Packet Parser): a device property holding a JSON list of `FormulaVariable` `{Name, ValueTypeId, NumericValue, StringValue}`. The property is `ModuleVariables` on Modbus modules and `CustomVariables` on Packet Parser modules. Collection variables need Core protocol 93 (Modbus). A module script may assign them; child scripts read them, and may assign them too.
+- **Device variables** (`CustomDeviceVariables`, Modbus devices): the same JSON list on a single device, `null` when unused. The device's read and write scripts share them, so a write script can leave a value for the next reads without any change to the module. Tested 2026-12-26 on a Modbus switch: added in one `MessageUpdateDevicePropertiesRequest` together with both scripts, the write script assigned them and the next read used the values. They start again from `NumericValue`/`StringValue` when the device restarts, which includes saving its scripts. `NOW()` `TICKS` (ms) fits into a numeric one. `script-check.mjs` needs their names in `--vars`.
 - **"Save as template"** (Modbus and Packet Parser modules) builds an XML file in the app from the module and its devices; nothing is sent to the Core.
 
 ### Scanning for new devices (long-running task)
