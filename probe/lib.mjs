@@ -103,11 +103,11 @@ export function makeRuleDescriber(devName) {
       let detail = '';
       if (lc.NonLimitingTimeStart !== undefined || lc.NonLimitingTimeEnd !== undefined) // Time: acts inside start..end
         detail = ` ${clock(lc.NonLimitingTimeStart ?? '0s')}..${clock(lc.NonLimitingTimeEnd ?? '0s')}`;
-      else if (lc.SwitchId !== undefined) // Switch: acts while the switch is in a state not marked limiting
-        detail = ` ${devName(lc.SwitchId)} blocks when ${[lc.IsOffValueLimiting && 'off', lc.IsOnValueLimiting && 'on'].filter(Boolean).join('/') || '(nothing)'}`;
+      else if (lc.SwitchId !== undefined) // Switch: acts only while the switch is in a marked state (Is…Limiting = allowed, the name is misleading)
+        detail = ` ${devName(lc.SwitchId)} acts only when ${[lc.IsOffValueLimiting && 'off', lc.IsOnValueLimiting && 'on'].filter(Boolean).join('/') || '(never)'}`;
       else if (lc.MultiValueSwitchId !== undefined) {
-        const blocked = Object.keys(lc).map((k) => k.match(/^IsValue(\d+)Limiting$/)).filter((m) => m && lc[m[0]]).map((m) => m[1]);
-        detail = ` ${devName(lc.MultiValueSwitchId)} blocks at value ${blocked.join('/') || '(none)'}`;
+        const allowed = Object.keys(lc).map((k) => k.match(/^IsValue(\d+)Limiting$/)).filter((m) => m && lc[m[0]]).map((m) => m[1]);
+        detail = ` ${devName(lc.MultiValueSwitchId)} acts only at value ${allowed.join('/') || '(none)'}`;
       }
       lines.push(`  condition${r.IsLimitingConditionEnabled ? '' : ' (disabled)'}: ${kind}${detail}`);
       if (lc.InputVariables?.length)

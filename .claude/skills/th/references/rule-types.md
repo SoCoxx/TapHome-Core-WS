@@ -145,7 +145,7 @@ The app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId,
 | MotionSensor | VirtualMotionSensor | |
 | GenericSensor | VirtualReedContact | reed contact |
 | Co2AndVocSensor | VirtualCo2Sensor | |
-| WindSpeedSensor | VirtualWindSpeedSensor | |
+| WindSpeedSensor | VirtualWindSpeedSensor | wind speed from its property `WindSpeed` or a variable (`WindSpeedVariable`) |
 | SmokeSensor | VirtualSmokeSensor | |
 | FloodSensor | VirtualFloodSensor | |
 
@@ -314,6 +314,14 @@ No editor page in the app (old or internal type).
 - 14 `NotificationMaxTemperature`: double (default 50.0)
 - 15 `NotificationAction`: ActionModel (default preset action)
 
+Stored on protocol 89 as `HysteresisControlSmartRuleParametersV14` (Version 14), default priority 20. Tested live with a TEST virtual thermostat and switch, `FixedMode` Heating, set point 22, `HysteresisHeating` 0.5 and mode Plus, notifications off:
+
+- **Thresholds:** on at 22.0 and below, off above 22.5 (22.5 itself still keeps the state), unchanged in between. With Plus the range lies above the set point, with Minus below it, with Middle it reaches the full value to both sides.
+- **No temperature = output off.** A thermostat with NaN switched the heating off at once; when the temperature came back the rule went on normally.
+- **Switched off by hand** (manual override -2) the output stayed off, also through a small temperature change, until the rule's own result changed (here a new set point); then the rule took it back. In a cold room that means heating switched off by hand stays off.
+- **Fill in all four actions of every `OutputDevices` entry** (`StartHeatingAction`, `StopHeatingAction`, `StartCoolingAction`, `StopCoolingAction`), also for a heating-only output. Without the cooling pair the Core answered `ErrorCode` 1 (Ok) but stored nothing and sent no 300 broadcast. So for any new rule, take the broadcast as the proof that it was stored, not the reply.
+- `NotificationEnabled` is on by default and goes to the service group (-3) below 12 °C and above 50 °C.
+
 ### 14 KeepDefaultValuesTrigger — „Nastaviť predvolenú hodnotu“
 `KeepDefaultValuesTriggerParameters`
 
@@ -373,6 +381,14 @@ No editor page in the app (old or internal type).
 - 4 `LightIds`: List<int>
 - 5 `MinTurnedOnLights`: int (default 1)
 - 6 `MaxTurnedOnLights`: int (default 3)
+
+Tested live on protocol 89 (`PresenceSimulationSmartRuleParameters`, Version 11, default priority 29) with three TEST switches and a dimmer, `Intensity` Testing (the app's „Režim testovania“, changes every 10–20 s and also outside the evening):
+
+- **When it runs:** from sunset to `SleepTime`, and from `WakeUpTime` to sunrise (from the source). At other times it doesn't stay idle but holds all its lights **off**, so without a limiting condition it fights normal use. The app presets a condition on the presence device (Dovolenka).
+- A light stays on for 10–20 min (Jemná), 5–10 min (Stredná) or 1–2 min (Silná), from the source; `MinTurnedOnLights`–`MaxTurnedOnLights` are on at a time.
+- **Dimmers go to 100 %**, there is no setting for the level.
+- **Switched by hand** (manual override -2) a light keeps that state only until the simulation next changes it.
+- **When the condition stops the simulation, the lights stay as they are.** Two TEST lights stayed on. A separate action has to switch them off, e.g. a Switch or multi-value rule on the return home.
 
 ### 23 ProtectBlindsFromWindTrigger — „Ochrana {0} pred vetrom“
 No editor page in the app (old or internal type).
@@ -490,6 +506,8 @@ No editor page in the app (old or internal type).
 
 - 1 `TargetDeviceId`: int
 
+Tested live (`WatchdogSmartRuleParametersV10`, Version 10, default priority 7): it toggles the switch once when the rule is stored and then at every full minute, so the state changes each minute and one full on/off cycle takes two. It is an "I'm alive" signal for another device, which has to notice that the toggling stopped; the rule itself watches nothing. It also makes a good canary while testing other rules: it stops when the minute tick stops.
+
 ### 37 WeekScheduleTrigger — „Týždenný plán“
 `WeekScheduleTriggerParameters`
 
@@ -560,6 +578,15 @@ No editor page in the app (old or internal type).
 - 6 `SequencerMode`: SequencerMode (default ControlledByPushButton)
 - 7 `PauseDeviceIds`: List<int>
 - 8 `RestartDeviceIds`: List<int>
+
+Tested live on protocol 89 (`SequencerSmartRuleParametersV13`, Version 13, default priority 40) with four TEST push buttons and three steps of 6 s. `Actions` is keyed 0, 1, 2 …, each `{Index, Actions, Duration}`:
+
+- **Start** runs the steps at the exact times, then `FinishActions` once.
+- **A step doesn't undo itself.** What step 1 switched on stayed on in step 2 and after the end. Put the Off into the next step or into the finish actions.
+- **Stop** ends the sequence and runs the finish actions.
+- **Restart** goes back to step 1, only while the sequence runs.
+- **Pause** freezes the sequence and its outputs. **While paused, Stop and Restart do nothing**; only Start works, and it runs the interrupted step again for its full duration. To abort a paused sequence: Start, then Stop.
+- `SequencerMode` AlwaysRunning needs no button; `KeepRotating` repeats a started sequence (both from the source).
 
 ### 42 ProtectBlindsFromMildWindTrigger — „Upraviť žalúzie pri veterných podmienkach“
 `ProtectBlindsFromMildWindTriggerParameters`
@@ -714,6 +741,14 @@ The common pieces:
 - 6 `NightStart`: TimeSpan (default 22 h)
 - 7 `NightEnd`: TimeSpan (default 7 h)
 - 8 `WindSpeedSensorId`: int?
+
+Tested live (`ProtectBlindsFromStrongWindSafetySmartRuleParametersV11`, Version 11) with a TEST virtual wind sensor and blind; `WindSpeedThreshold` 50, `BackToNormal` 1 min. Stored with the highest possible priority (2147483647):
+
+- **Strictly above the limit:** 50 did nothing, 60 moved the blind to `ActiveAction` at once (`IsSafetySmartruleActive` 1). The default action moves only the level (0 = up).
+- **During the protection** the blind can't be moved from the app (reply without `Handled`).
+- **Release:** `BackToNormal` counts from the last evaluation above the limit and is checked once a minute, so 1 min took almost 2. Afterwards **the blind stays up**; the rule doesn't return it.
+- **`QuietDuringNight`** (on by default, 22:00–7:00): after a storm at night the blind stays up and locked until `NightEnd`. Checked for 3 min inside the night, the morning release is from the source.
+- **A wind sensor without a value gives no protection and no error:** with NaN the blind stayed down, the rule showed nothing. A sensor that failed in the middle of a storm released the blind after `BackToNormal`. This is the opposite of the temperature limiter (10001), which treats a failed sensor as danger. Pair it with a device error notification (type 7) on the wind sensor.
 
 ### 10001 LimitTemperatureSafetyTrigger — „Obmedzovač teploty“
 `LimitTemperatureSafetyTriggerParameters`

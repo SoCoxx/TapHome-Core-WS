@@ -305,8 +305,8 @@ Tested on a virtual variable with no smart rules (its current value written back
 |---|---|---|
 | 1 Formula | `InputVariables[] {DeviceId, ValueLogType, Abbreviation}`, `EvaluationFormula` | the rule acts while the script returns TRUE |
 | 2 Time | `NonLimitingTimeStart`, `NonLimitingTimeEnd` (TimeSpan, may pass midnight) | the rule acts inside the window |
-| 3 Multi-value switch | `MultiValueSwitchId`, `IsValue0Limiting` … | blocked at the marked values |
-| 4 Switch | `SwitchId`, `IsOffValueLimiting`, `IsOnValueLimiting` | blocked while the switch is in a marked state |
+| 3 Multi-value switch | `MultiValueSwitchId`, `IsValue0Limiting` … | acts **only** at the marked values (despite the name) |
+| 4 Switch | `SwitchId`, `IsOffValueLimiting`, `IsOnValueLimiting` | acts **only** while the switch is in a marked state (despite the name) |
 
 `IsLimitingConditionEnabled` is the condition's "active" toggle in the app. The Core fills `LimitingConditionInputs` itself from the condition's devices, the same way it fills `TriggerInputs`. `export.mjs` lists each condition's variables and full formula in `smartrules.txt`, and gives each device read by a condition the role `condition` in `smartrules-by-device.json`. The encoder reproduces conditions byte for byte, so `rule-edit.mjs` can change one like any other field: the formula, the variables, the time window, or the enabled flag.
 
