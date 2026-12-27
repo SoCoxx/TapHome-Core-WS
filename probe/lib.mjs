@@ -185,8 +185,7 @@ export function makeIndex(conf, T = (s) => s) {
   const rules = (conf.SmartRules || []).map((b) => dec.message(Buffer.from(b, 'base64'), 'TriggerModel')).filter((r) => !r.IsDeleted);
   for (const r of rules) r.Name = show(r.Name);
   const ruleById = new Map(rules.map((r) => [r.Id, r]));
-  const cut = (s, n) => (n && s.length > n ? `${s.slice(0, n - 1)}…` : s);
-  const ruleName = (id, max = 0) => (id === -1 ? 'rule -1 (deleted)' : `rule ${id}${ruleById.has(id) ? ` "${cut(ruleById.get(id).Name, max)}"` : ''}`);
+  const ruleName = (id) => (id === -1 ? 'rule -1 (deleted)' : `rule ${id}${ruleById.has(id) ? ` "${ruleById.get(id).Name}"` : ''}`);
 
   // which rules read or write a device: role input (wakes the rule), condition, variable, output (writes it)
   const byDevice = new Map();
@@ -255,7 +254,7 @@ export function makeIndex(conf, T = (s) => s) {
         if (cycles > 0) total = delay + pulse * cycles;
       } else if (p.$type === 'FadeTimingParameters') what = `fade${p.AnimationDurationMs ? ` ${s(p.AnimationDurationMs)}` : ''}`;
       const rule = t.SmartRuleId || (t.AffectingObjectId?.AffectingObjectType === 'SmartRule' && t.AffectingObjectId.AffectingObjectId);
-      const by = rule ? ruleName(rule, 40) : t.Origin ?? '';
+      const by = rule ? ruleName(rule) : t.Origin ?? '';
       const at = values(x)[type]?.at, end = at && total != null ? new Date(at.getTime() + total) : null;
       out.push(`timer ${type}: ${what}${delay ? ` after ${s(delay)}` : ''}${by ? `, ${by}` : ''}`
         + `${at ? `, started ${localTime(at).slice(11, 19)}` : ''}${end ? `, ends ~${localTime(end).slice(11, 19)} (${end > now ? `in ${Math.round((end - now) / 1000)} s` : 'overdue'})` : ''}`);
@@ -420,10 +419,10 @@ export function logBeforeUpgrade(entries) {
 // what started the change; otherwise there is no name, or a note after it when the age of the entry isn't known.
 function logRule(id, idx, deviceId, source, old) {
   const r = idx.ruleById.get(id);
-  if (!r || old === false || !deviceId) return idx.ruleName(id, 32);
+  if (!r || old === false || !deviceId) return idx.ruleName(id);
   const fits = (idx.byDevice.get(source) || []).some((x) => x.rule.Id === id);
   if (!idx.outputs(r).has(deviceId) || (old && !fits)) return `rule ${id} (its number before the upgrade to Core 2026.1, it can be another rule now)`;
-  return idx.ruleName(id, 32) + (fits ? '' : ' (not certain: the number may be from before the upgrade to Core 2026.1)');
+  return idx.ruleName(id) + (fits ? '' : ' (not certain: the number may be from before the upgrade to Core 2026.1)');
 }
 // deviceId: the device of the log. old: see logBeforeUpgrade; false for an entry that has just arrived
 export function logLine(e, idx = null, deviceId = 0, old = false) {
