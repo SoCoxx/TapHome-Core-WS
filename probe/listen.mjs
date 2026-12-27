@@ -56,7 +56,7 @@ const show = (raw) => {
   if (QUIET.test(m.name) && !process.env.ALL) return;
   const o = dec.message(raw, 'MessageBase');
   const t = `[${new Date().toLocaleTimeString('sv-SE')}]`;
-  if (m.name === 'MessageDeviceLogSubscribedBroadcast') { for (const e of logEntries(o)) console.log(`${t} log ${idx.devName(o.DeviceId)}: ${logLine(e, idx)}`); return; }
+  if (m.name === 'MessageDeviceLogSubscribedBroadcast') { for (const e of logEntries(o)) console.log(`${t} log ${idx.devName(o.DeviceId)}: ${logLine(e, idx, o.DeviceId)}`); return; }
   if (/ErrorsSubscribedBroadcast$/.test(m.name)) { // the full current error list of one device or rule
     const kind = /Trigger/.test(m.name) ? 'Trigger' : 'Device';
     const who = kind === 'Trigger' ? idx.ruleName(o.TriggerId) : idx.devName(o.DeviceId);

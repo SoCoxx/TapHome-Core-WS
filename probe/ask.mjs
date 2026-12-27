@@ -13,7 +13,7 @@ import * as P from './proto.mjs';
 import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
-import { historyPoints, logLine, logEntries, lastRunLines } from './lib.mjs';
+import { historyPoints, logLines, logEntries, lastRunLines } from './lib.mjs';
 
 const cfg = loadConfig();
 const [, , reqArg, ...flags] = process.argv;
@@ -65,7 +65,7 @@ const show = (raw) => {
       for (const l of lastRunLines(r)) console.log(`  ${l}`);
     } else if (log && !process.env.RAW) { // device log: one line per change
       console.log(`[reply] +${Date.now() - t0} ms ${m.name}: ${log.length} entries (RAW=1 for JSON)`);
-      for (const e of log) console.log(`  ${logLine(e)}`);
+      for (const l of logLines(log)) console.log(`  ${l}`);
     } else console.log(`[reply] +${Date.now() - t0} ms ${m.name}\n${J(r, 1)}`);
     if (points) for (const p of points) console.log(`  ${p[0]}  ${p[1]}${p[2] ? `  (session ${p[2]})` : ''}`);
     replied = Date.now();

@@ -68,10 +68,11 @@ The request is `{"$type":"MessageGetDeviceLogRequest","DeviceId":N}` and returns
 - the origin `[Manual|App|SmartRule|Startup|Time|…]`
 - `rule <id>`: the last rule that handled the change (`-1` = the rule no longer exists)
 - `from device <id>`: the device that started the chain
+- `interface <id>`: the interface it came through, for changes from outside (protocol 90 and up)
 - `user <id>`, for app commands
 
 Examples:
-- A button press: `[Manual] rule <r>, from device <button>`.
+- A button press: `[Manual] rule <r>, from device <button>`; on Core 2026.1 a light switched by a button shows `[ByDeviceOrDirectLink]` instead.
 - A schedule: `[SmartRule] rule <r>, from device 1` (device 1 = the clock).
 - A device set from outside through the exposed TapHome API (presence detection, other integrations): `[SlaveInterface] from device 1`. Repeated flapping there often explains rules switching back and forth. A device with no rules but such log lines is in use, so never treat it as unused.
 - An app press of a physical button: `[App] rule <r>, from device <button>, user <id>`.

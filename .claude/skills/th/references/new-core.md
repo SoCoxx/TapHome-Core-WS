@@ -16,6 +16,9 @@ Core 2026.1 changed the protocol, the rule types and parts of the script engine.
   | `TemperatureSetPoint` (6) of a thermostat | `RealTemperatureSetPoint` (12293) |
 
 - **Values are typed** (`DataType`: a double, int, bool, text, collection…). A value change comes as `MessageDeviceValuesChangedBroadcast` (504) with all values of the device that changed together.
+- **Device log.** What caused a change is in `HandlingStatus.AffectingObjectId` `{AffectingObjectId, AffectingObjectType}` (`SmartRule`; a deleted rule is 4294967295 = -1) and `SourceDeviceId` (the button, or the device itself), instead of `LastTriggerId` and `FirstDeviceId`; from outside there is `SourceSlaveInterfaceId`. `why.mjs` and `logLines()` read both.
+- **Log entries from before the upgrade keep the old rule numbers**, and a converted rule can have a new one, so an old number can be another rule today (34 of 89 rules in one house). The Core doesn't mark such entries, but their on/off values are numbers, and bool in newer ones. The tools give a name only when the rule writes the device and reads what started the change; otherwise they say that the number is from before the upgrade. Two rules with the same button and output can still be mixed up (4 of about 1000 entries).
+- **Running timers** have `TimerParameters` `{Type: Duration | Fade | PWM, Parameters}` instead of `TimingParameters`, and the rule in `AffectingObjectId`.
 - **Operation mode is per value.** Manual counts as an override of something automatic only with the flag 64 (a rule holds the value) or 256 (a timer).
 - **Renamed device properties:** the states of a multi-value switch are one JSON list, `ValueDescriptionsSerialized` (`[{value, name, icon, enabled}]`), instead of `ValueNName`/`ValueNIndex`; a new virtual one starts with no states. Icons are in `SerializedIcon`, `OnStateSerializedIcon`, `OffStateSerializedIcon`, conversions in `SerializedValueTypeConversions`.
 

@@ -8,7 +8,7 @@
 // Usage: node why.mjs <device id | name words> [--log N] [--brief]
 //   --log N   log lines to show, newest last (default 20; the Core keeps about 40)
 //   --brief   no rule summaries, only status and variable values
-import { connect, writingRules, logLine, logEntries, errorLine, ruleVariables, lastRunLines } from './lib.mjs';
+import { connect, writingRules, logLines, logEntries, errorLine, ruleVariables, lastRunLines } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : d; };
@@ -35,7 +35,7 @@ for (const e of errs?.DeviceErrors || []) console.log(`  error: ${errorLine(e, '
 // ---------- log ----------
 const log = logEntries(await th.ask({ $type: 'MessageGetDeviceLogRequest', DeviceId: id }));
 console.log(`\nLOG (${Math.min(logN, log.length)} of ${log.length}, newest last)`);
-for (const e of log.slice(-logN)) console.log(`  ${logLine(e, idx)}`);
+for (const l of logLines(log, idx, id).slice(-logN)) console.log(`  ${l}`);
 if (!log.length) console.log('  (empty)');
 
 // ---------- rules that write the device ----------

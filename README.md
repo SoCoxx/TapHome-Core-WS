@@ -486,7 +486,7 @@ Daily buckets start at local midnight. The container format comes from `HistoryI
 - `TapHomeTime`
 - `Values` = `KeyValuePair<ValueLogType,double>[]`
 - `ChangeOriginId` = enum `ChangeOrigin`: Manual, App, SmartRule, Startup, Time, …
-- `HandlingStatus {LastTriggerId, SourceUserId, FirstDeviceId, FirstAffectedDeviceId, LastAffectedDeviceId}`
+- `HandlingStatus {LastTriggerId, SourceUserId, FirstDeviceId, FirstAffectedDeviceId, LastAffectedDeviceId}`, on Core 2026.1 `{SourceDeviceId, SourceUserId, SourceSlaveInterfaceId, AffectingObjectId {AffectingObjectId, AffectingObjectType}}`
 
 `ask.mjs` prints each entry as one line. Examples:
 - A button press shows as `[Manual] rule 7, from device 124`: the rule that handled it, and the button.

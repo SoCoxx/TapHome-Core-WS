@@ -245,15 +245,17 @@ export function makeIndex(conf, T = (s) => s) {
     const out = [];
     for (const t of Object.values(x?.Timers?.DeviceTimerInformation || {})) {
       const type = schema.enums.ValueLogType?.[t.ValueTypeId] ?? `value ${t.ValueTypeId}`;
-      const p = t.TimingParameters || {}, delay = p.DelayMs || 0, s = (ms) => `${+(ms / 1000).toFixed(1)} s`;
+      const n = Object.fromEntries(Object.entries(t.TimerParameters?.Parameters || {}).map(([k, v]) => [k, parseFloat(dataType(v)) || 0])); // from protocol 90
+      const p = t.TimingParameters || (t.TimerParameters ? { ...n, $type: `${t.TimerParameters.Type}TimingParameters` } : {}), delay = p.DelayMs || 0, s = (ms) => `${+(ms / 1000).toFixed(1)} s`;
       let what = p.$type?.replace(/TimingParameters$/, '') ?? '?', total = null;
       if (p.$type === 'DurationTimingParameters') { total = delay + (p.DurationMs ?? 10000); what = `hold ${s(p.DurationMs ?? 10000)}`; }
       else if (p.$type === 'PWMTimingParameters') {
-        const on = (p.PulseWidthMs || 0) * (p.PWMValue ?? 0), cycles = p.NumberOfCycles ?? 1;
-        what = `PWM ${s(on)} on / ${s((p.PulseWidthMs || 0) - on)} off ×${cycles < 0 ? '∞' : cycles}`;
-        if (cycles > 0) total = delay + (p.PulseWidthMs || 0) * cycles;
+        const pulse = p.PulseWidthMs || (p.OnDurationMs || 0) + (p.OffDurationMs || 0), on = p.OnDurationMs ?? pulse * (p.PWMValue ?? 0), cycles = p.NumberOfCycles ?? 1;
+        what = `PWM ${s(on)} on / ${s(pulse - on)} off ×${cycles < 0 ? '∞' : cycles}`;
+        if (cycles > 0) total = delay + pulse * cycles;
       } else if (p.$type === 'FadeTimingParameters') what = `fade${p.AnimationDurationMs ? ` ${s(p.AnimationDurationMs)}` : ''}`;
-      const by = t.SmartRuleId ? ruleName(t.SmartRuleId, 40) : t.Origin ?? '';
+      const rule = t.SmartRuleId || (t.AffectingObjectId?.AffectingObjectType === 'SmartRule' && t.AffectingObjectId.AffectingObjectId);
+      const by = rule ? ruleName(rule, 40) : t.Origin ?? '';
       const at = values(x)[type]?.at, end = at && total != null ? new Date(at.getTime() + total) : null;
       out.push(`timer ${type}: ${what}${delay ? ` after ${s(delay)}` : ''}${by ? `, ${by}` : ''}`
         + `${at ? `, started ${localTime(at).slice(11, 19)}` : ''}${end ? `, ends ~${localTime(end).slice(11, 19)} (${end > now ? `in ${Math.round((end - now) / 1000)} s` : 'overdue'})` : ''}`);
@@ -385,22 +387,60 @@ export function historyPoints(container) {
 export const replyPoints = (r) => (r?.Container ? historyPoints(dec.message(Buffer.from(r.Container, 'base64'), 'HistoryItemsContainer')) : []);
 
 // ValueChangedDeviceLogEntry: TapHomeTime, Values [{Key: ValueLogType, Value}], ChangeOriginId (enum ChangeOrigin),
-// HandlingStatus {LastTriggerId = smart rule (-1 = rule no longer exists), SourceUserId, FirstDeviceId = what started it}.
+// HandlingStatus {LastTriggerId = smart rule (-1 = rule no longer exists), SourceUserId, FirstDeviceId = what started it}; from protocol 90 see logOrigin.
 // idx (optional) adds rule and device names.
 const ORIGIN = schema.enums.ChangeOrigin || {};
 // Device log entries of a MessageGetDeviceLogResponse or MessageDeviceLogSubscribedBroadcast. A protocol-89 Core
 // (2025.2) answers in the V1 lists (values as doubles); newer Cores add the lists without V1 (values as DataType).
 export const logEntries = (r) => [...(r?.ValueChangedLogEntriesV1 || r?.AddedValueChangedLogEntriesV1 || []),
   ...(r?.ValueChangedLogEntries || r?.AddedValueChangedLogEntries || [])];
-export function logLine(e, idx = null) {
+// What caused a log entry -> { rule, device, user, iface }. From protocol 90 the rule is in AffectingObjectId (-1, a deleted
+// rule, comes as 4294967295) and the device in SourceDeviceId; a V1 entry has LastTriggerId and FirstDeviceId.
+export function logOrigin(e) {
+  const h = e.HandlingStatus || {}, o = h.AffectingObjectId, id = o?.AffectingObjectId ?? 0;
+  const object = o?.AffectingObjectType && o.AffectingObjectType !== 'SmartRule' ? `${o.AffectingObjectType} ${id}` : null; // a group or a scene, not seen yet
+  return { rule: o ? (object ? 0 : id | 0) : h.LastTriggerId ?? 0, object, device: h.SourceDeviceId ?? h.FirstDeviceId ?? 0, user: h.SourceUserId, iface: h.SourceSlaveInterfaceId ?? 0 };
+}
+// The upgrade to Core 2026.1 gave converted rules new numbers, but the older log entries keep the old ones, and such a number can
+// belong to another rule today. Entries from before the upgrade have on/off values as numbers, newer ones as bool or with an
+// operation mode. -> for each entry (oldest first) true = from before the upgrade, false = after it, null = can't be told
+export function logBeforeUpgrade(entries) {
+  const known = entries.map((e) => {
+    if (/V1$/.test(e.$type ?? '')) return false; // a Core up to protocol 89: nothing was converted
+    for (const { Key, Value: v } of e.Values || []) {
+      if ((Key >> 11) & 1) return false; // an operation mode
+      if (/(^|[a-z])SwitchState$/.test(valueTypeName(Key, schema.enums)) && Key !== 49) return ![11, 23].includes(v?.DataTypeProtobuf);
+    }
+    return null;
+  });
+  const lastOld = known.lastIndexOf(true), firstNew = known.indexOf(false);
+  return known.map((k, i) => k ?? (i < lastOld ? true : firstNew >= 0 && i > firstNew ? false : null));
+}
+// The rule's name, unless the number may have meant another rule. It is taken for the same one when it writes the device and reads
+// what started the change; otherwise there is no name, or a note after it when the age of the entry isn't known.
+function logRule(id, idx, deviceId, source, old) {
+  const r = idx.ruleById.get(id);
+  if (!r || old === false || !deviceId) return idx.ruleName(id, 32);
+  const fits = (idx.byDevice.get(source) || []).some((x) => x.rule.Id === id);
+  if (!idx.outputs(r).has(deviceId) || (old && !fits)) return `rule ${id} (its number before the upgrade to Core 2026.1, it can be another rule now)`;
+  return idx.ruleName(id, 32) + (fits ? '' : ' (not certain: the number may be from before the upgrade to Core 2026.1)');
+}
+// deviceId: the device of the log. old: see logBeforeUpgrade; false for an entry that has just arrived
+export function logLine(e, idx = null, deviceId = 0, old = false) {
   const t = localTime(thDate(e.TapHomeTime));
   const num = (v) => (typeof v === 'object' && v ? dataType(v) : Number.isNaN(v) ? 'NaN' : v);
   const vals = (e.Values || []).map((v) => `${typeof v.Key === 'number' ? valueTypeName(v.Key, schema.enums) : v.Key}=${num(v.Value)}`).join(' ');
-  const h = e.HandlingStatus || {};
-  const via = [h.LastTriggerId && (idx ? idx.ruleName(h.LastTriggerId, 32) : `rule ${h.LastTriggerId}`),
-    h.FirstDeviceId && `from device ${idx ? idx.devName(h.FirstDeviceId) : h.FirstDeviceId}`,
-    h.SourceUserId && `user ${h.SourceUserId.slice(0, 8)}`].filter(Boolean).join(', ');
+  const o = logOrigin(e);
+  const via = [o.rule && (idx ? logRule(o.rule, idx, deviceId, o.device, old) : `rule ${o.rule}`), o.object,
+    o.device && o.device !== deviceId && (o.device === 1 && !idx?.devById.has(1) ? 'from device 1 (the clock)' : `from device ${idx ? idx.devName(o.device) : o.device}`),
+    o.iface && `interface ${o.iface}`,
+    o.user && `user ${o.user.slice(0, 8)}`].filter(Boolean).join(', ');
   return `${t}  ${vals}  [${ORIGIN[e.ChangeOriginId ?? 0] ?? e.ChangeOriginId}]${via ? `  ${via}` : ''}`;
+}
+
+export function logLines(entries, idx = null, deviceId = 0) {
+  const old = logBeforeUpgrade(entries);
+  return entries.map((e, i) => logLine(e, idx, deviceId, old[i]));
 }
 
 // Script variable value (DataType): SerializerValueTypeId = EDataTypeProtobuf, the number sits in the low bytes of
