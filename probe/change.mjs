@@ -14,6 +14,7 @@
 //   - the rule is encoded strictly, and has to decode back to what was asked for (order of keys and default values aside)
 //   - a device the rule newly refers to has to exist
 //   - a script or formula has to parse, with the variables the rule defines (unless its previous version didn't either)
+//   - a rule with an empty list of variables gets a warning in the plan, because the Core reports an error for it
 //   - apply refuses when the rule changed on the Core after the plan was made
 //   - the Core also stores a script that doesn't parse. When it reports such an error right after storing, apply puts the
 //     previous version back (or deletes the new rule)
@@ -201,6 +202,17 @@ export function checkScripts(protocol, rule, before) {
     refuse(`the Core couldn't read ${key === 'ConditionFormula' ? "the condition's formula" : key}: line ${r.line}${line ? ` ("${line.slice(0, 120)}")` : ''}: ${r.error}`);
   }
 }
+// A Script, Formula or Equation rule with an empty list of variables: the Core reports MissingVariable, also when the rule runs
+// well (a script still runs), so this is a warning. Which lists: from the Core's source and tested on protocol 89, on protocol 104
+// only a Script rule that writes nothing. One started by a button or by triggers of its own needs no variables on protocol 89.
+export function missingVariables(rule) {
+  const p = rule.TriggerParameters ?? {}, type = /^(Script|Formula|Equation)SmartRuleParameters/.exec(p.$type)?.[1], none = (...l) => l.every((x) => !(Array.isArray(x) ? x.length : x));
+  if (!type || p.EvaluationMode === 'OnUniversalTrigger' || p.EvaluationMode === 1 || (type === 'Script' && p.PushButtonId != null)) return [];
+  const reads = { Script: [p.ReadOnlyVariables, p.Triggers, p.ReadOnlyVariableTriggers, p.EvalScriptTriggers], Formula: [p.InputVariables], Equation: [p.Variables] }[type];
+  const writes = { Script: [p.ReadWriteVariables], Formula: [p.OutputVariables, p.OutputVariable] }[type]; // an Equation rule has actions instead
+  return [...(none(...reads) ? ['nothing_read'] : []), ...(writes && none(...writes) ? ['nothing_written'] : [])];
+}
+const newGaps = (rule, before) => { const old = before ? missingVariables(before) : []; return missingVariables(rule).filter((w) => !old.includes(w)); };
 // the whole rule as text, with names instead of ids
 function text(idx, r) {
   const by = makeRuleDescriber((id) => (idx.devById.has(Number(id)) ? `"${idx.name(idx.devById.get(Number(id)))}"` : `(${id})`));
@@ -236,6 +248,7 @@ function planCreate(th, given, before) {
   else if (like.r.Version === Version && like.r.TriggerParameters?.$type !== rule.TriggerParameters.$type) refuse(`rule type ${type} uses ${like.r.TriggerParameters?.$type}, not ${rule.TriggerParameters.$type}`);
   checkDevices(th.idx, rule);
   checkScripts(th.versions.live.protocolVersion, rule, before);
+  warnings.push(...newGaps(rule, before));
   return rulePlan('create_rule', th, { rule, bytes: encode(rule), warnings });
 }
 function planUpdate(th, { rule: q, edits }) {
@@ -248,7 +261,7 @@ function planUpdate(th, { rule: q, edits }) {
   checkScripts(th.versions.live.protocolVersion, rule, live.r);
   const bytes = encode(rule);
   if (!fields(live.r, rule).length) refuse('the edits change nothing');
-  return rulePlan('update_rule', th, { live, rule, bytes });
+  return rulePlan('update_rule', th, { live, rule, bytes, warnings: newGaps(rule, live.r) });
 }
 function planUndo(th, { plan, result }) {
   if (!result?.ok || !plan?.payload) refuse('only a rule change that was carried out can be undone');

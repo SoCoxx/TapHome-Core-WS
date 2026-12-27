@@ -440,5 +440,7 @@ export function errorLine(e, kind = 'Device', idx = null) {
   const code = schema.enums[`${kind}ErrorCode`]?.[e.ErrorCodeId ?? 0] ?? e.ErrorCodeId ?? 0;
   const sev = schema.enums[`${kind}ErrorSeverity`]?.[e.SeverityId ?? 0] ?? e.SeverityId ?? 0;
   const devs = e.DeviceIds?.length ? `  [${e.DeviceIds.map((id) => (idx ? idx.devName(id) : id)).join(', ')}]` : '';
-  return `${localTime(thDate(e.TapHomeTime))}  ${code} (${sev})${e.CustomText ? `  ${e.CustomText}` : ''}${devs}`;
+  // what the error is about, e.g. TriggerVariableType 4 = ReadWrite: which list of variables is empty
+  const what = (e.ErrorSpecifiers || []).map((x) => { const k = schema.enums.TriggerErrorSpecifierCode?.[x.ErrorSpecifierCodeId ?? 0]; return `${k ?? x.ErrorSpecifierCodeId} ${schema.enums[k]?.[x.IntValue ?? 0] ?? x.IntValue ?? 0}`; }).join(', ');
+  return `${localTime(thDate(e.TapHomeTime))}  ${code}${what && `: ${what}`} (${sev})${e.CustomText ? `  ${e.CustomText}` : ''}${devs}`;
 }

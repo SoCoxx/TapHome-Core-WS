@@ -27,6 +27,7 @@ Core 2026.1 changed the protocol, the rule types and parts of the script engine.
 - **A button press** is `{ValueType: 52, TriggerType: "EventValueTypeEvent", Parameters: {ValueCollection: {DataTypeProtobuf: 70, Bytes: …}}}` with the clicks 1 Normal, 2 Long, 3 Double, 4 Triple. Bytes for a normal click: `CgQIgeACEgMKAQE=`; for any click: `CgQIgeACEgYKBAECAwQ=`.
 - **Priorities** are no longer in the rule. They are in the devices' affecting objects, and the app reorders them with `MessageEditDeviceAffectingObjects` (not tested).
 - **A stored rule doesn't always run at once.** A Script rule with `WriteVariableActionIsOneTime` true waits for its next trigger; with false it runs as soon as it is stored. With `EvaluationMode` `OnUniversalTrigger` and no triggers it reports error 4 `MissingTrigger`.
+- **Script rule that writes nothing:** with an empty `ReadWriteVariables` it reports error 3 `MissingVariable`, as on protocol 89 (see "Empty variable lists" in smart-rules.md). The other lists, and a rule with `EvaluationMode` `OnUniversalTrigger`, were not tested here.
 - **So a script that doesn't parse can go unnoticed** until that trigger. Check it before storing (`script-check.mjs`; `change.mjs` does it by itself). An error stays listed after the script was corrected, until the rule runs well again, and its time is that of the first occurrence.
 
 ## Scripts
