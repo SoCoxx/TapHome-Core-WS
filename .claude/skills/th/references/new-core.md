@@ -33,6 +33,22 @@ Core 2026.1 changed the protocol, the rule types and parts of the script engine.
 - **Script rule that writes nothing:** with an empty `ReadWriteVariables` it reports error 3 `MissingVariable`, as on protocol 89 (see "Empty variable lists" in smart-rules.md). The other lists, and a rule with `EvaluationMode` `OnUniversalTrigger`, were not tested here.
 - **So a script that doesn't parse can go unnoticed** until that trigger. Check it before storing (`script-check.mjs`; `change.mjs` does it by itself). An error stays listed after the script was corrected, until the rule runs well again, and its time is that of the first occurrence.
 
+### Rules in the new shape
+
+- **One Condition (46) can replace several daily plans:** one trigger per time interval, and a trigger without actions for each gap. Parameters of a trigger: `Value`, `StartValue`, `EndValue`, `ValueCollection`, `Delay` (ms), `MinDuration`, `MaxDuration`, `MustBeAllDevices` (all input devices instead of any), `HysteresisValue`.
+- **`ValueEquals` or `ChangedTo`:** `ValueEquals` is a state and starts again after a gap in the data. `ChangedTo` compares with the last known value, so by the Core source a gap doesn't start it. Use it for messages such as "power is back".
+- **`HasError`** on value type 7 (device status) with a `Delay` reports a device in error; with several devices any of them starts it, and there is one message per active period.
+- **WindowOpenNotify (54)** takes `SensorTriggers`, `PresenceTrigger`, `PresenceValues` (`{"0": false, "1": true}`) and `TimeThreshold` (`"600s"`). When the sensor is already open and the mode changes, the time counts from the mode change.
+- **Lighting controller:** a button in `ToggleButtonTriggers` `[{DeviceId, Parameters: [{ValueType: 52}, {ValueType: 38}]}]` switches all lights of the rule together, following the master, with the rule's fade. Holding it also dims.
+- **Notification:** `{ActionType: "NotifyAction", NotifyActionParameters: {Type: "notify", Title, Message, ReceiverUserIds}}`. With `ContentGenerator: "Script"` the texts come from `TitleScript` and `MessageScript`, which know `DeviceName`, `SensorNames` and `SmartRuleName`.
+
+## Default values, groups, quick actions
+
+- **Default value of a device:** property `SerializedDefaultValuesSettings` = `{"Settings": {"48": {"DefaultValueType": 1, "ConcreteValue": false}}}` (the key is the value type). It applies when no rule holds the value, and replaces a KeepDefaultValues rule. It stops an endless pulse whose rule got limited, and doesn't end manual mode.
+- **Group:** `MessageAddDeviceRequest` with `Interface: ""`, `Model: "VirtualUniversalGroup"`, `DeviceTypeId: 0` and the property `GroupSettings` = `{"values": [{"calcvt": 46, "calcfn": 2}, …], "inputs": [{"id": <member>, "calcinfos": [{"req": false, "srcvt": 46, "calcvt": 46}, …]}], "type": 2}` (this one is for blinds: position 46, slope 10, 66). Creating it moves nothing; a command to the group goes to all members, and their own buttons and other groups keep working. Its value is an object with `CalculatedValue`, which the tools print as it is.
+- **Quick action:** `MessageCreateUpdateQuickActionRequest {QuickAction: {Id, Name, Icon, Version: 1, SerializedParameters}}` (an encoded `QuickActionParameters {Actions}`, action mode `Manual`), `MessageRunQuickActionRequest {QuickActionId, InvocationId, SourceId}` (`ResultId` 1 = done), `MessageDeleteQuickActionsRequest {QuickActionIds}`. It can also click a virtual button.
+- **Deleting a device changes the pages it is on:** its section can disappear while the id stays in the content. Look at the dashboards first.
+
 ## Scripts
 
 - **`IF` over Null is an error** (`Cannot cast 'Null' to 'Bool'`); 2025.2 took Null as false. It hits read scripts that test whether something was found, for example `IF arr[i]` or a value missing from a JSON. Test with `ISNULL(x)` first. After an upgrade look for devices with this error (`problems.mjs`).
@@ -60,6 +76,7 @@ The reply is `MessageGenericResponse`: flags 1 = handled, 0 = refused, often wit
 On a 2026.1.42819 Core, with TEST objects that were deleted afterwards:
 - **Devices:** adding, renaming and deleting a virtual switch, variable, push button, multi-value switch, thermostat, dimmer, tunable white light and blind; changing their properties; every kind of control in the table above.
 - **Rules:** GenericIfttt with a button, Script, and Delay with a formula condition: creating, editing, disabling, deleting, undo of each, an outdated plan, a broken script. The rules acted as expected.
+- **Also:** everything in "Rules in the new shape" and in "Default values, groups, quick actions", except that a virtual device couldn't imitate the gap in data for `ChangedTo`, and `MinDuration`, `MaxDuration` and `HysteresisValue` were not tried.
 
 A deleted device leaves its two internal entries in the affecting objects. Everything else that the other files call tested was tested on protocol 89 only: on a newer Core try it on TEST objects first.
 
