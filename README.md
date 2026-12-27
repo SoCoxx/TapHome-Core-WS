@@ -21,7 +21,7 @@ You need:
 - The TapHome Core on your LAN.
 - A **local Core user with admin rights**: in the app, a user that is not a TapHome cloud account.
 
-The protocol schema (message classes, field numbers, enums) ships with the repository as `schema/taphome-schema.json`. It was extracted from the app's `TapHome.Core.Lib.Model` assembly, and the repository contains no decompiled source.
+The protocol schema (message classes, field numbers, enums) ships with the repository as `schema/taphome-schema.json`. It was extracted from the app's `TapHome.Core.Lib.Model` assembly. `schema/script-language.json` lists the functions and data types of the script language, also taken from the app. The repository contains no decompiled source.
 
 1. **Create your config.** Copy `config.example.json` to `config.json` and fill it in:
 
@@ -29,7 +29,7 @@ The protocol schema (message classes, field numbers, enums) ships with the repos
    |---|---|
    | `host` | the Core's IP address (the `CORE_IP` environment variable overrides it) |
    | `username`, `password` | the local admin user |
-   | `appDir` | optional: where the TapHome Windows app is, for `script-check.mjs`, if the Store app isn't installed on this machine |
+   | `appDir` | optional: where the TapHome Windows app is, for `script-check.mjs --app` and `--eval`, if the Store app isn't installed on this machine |
    | `translations` | optional: a TapHome translations `.resx` file, to resolve built-in names such as `${zone_livingRoom}` (decompile `runtime/<lang>/TapHome.Translations.resources.dll`) |
    | `modelDir` | optional: the decompiled `TapHome.Core.Lib.Model`, only needed to regenerate the schema (see below) |
    | `cloud.email`, `cloud.password` | optional: a TapHome account, used only with `MODE=cloud` |
@@ -61,7 +61,8 @@ The protocol schema (message classes, field numbers, enums) ships with the repos
    ilspycmd -p -o <dir>/TapHome.Core.Lib.Model TapHome.Core.Lib.Model.dll
    ```
 2. Set `modelDir`, then run `node probe/build-schema.mjs`. It prints which classes, enums and tags changed.
-3. Check the result with `node probe/version.mjs`, then record the new Core with `node probe/version.mjs accept`.
+3. For new script functions and types, run `node probe/build-script-language.mjs` (needs the installed app and the .NET SDK 10+), then `node probe/script-check.mjs out/config --app`, which compares the parser with the app's engine.
+4. Check the result with `node probe/version.mjs`, then record the new Core with `node probe/version.mjs accept`.
 
 Don't commit the decompiled folder. The client assembly (`TapHome.Client.Desktop.Wpf`) is worth decompiling too when you research a new write, because it shows exactly how the app builds each request. The Core's own software is .NET as well; the app carries its install package in `TapHome.Client.EmbededResources`, and decompiling it (`TapHome.Core.Lib`, `KeenModbus`) shows how rules and Modbus behave. The skill's `references/core-engine.md` sums that up.
 
@@ -118,7 +119,7 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 | `rules-full.mjs` | create or update complete smart rules of any type from JSON, several in one request (`TEST …` names only; dry run without `--send`) |
 | `devices-write.mjs` | create, rename and delete virtual devices and variables (`TEST …` names only) |
 | `media.mjs` | media library: list, download, upload and delete (`TEST …` names only) |
-| `script-check.mjs <file\|folder>` | parse TapHome scripts offline with the installed app's own formula engine, before sending them, including the service attribute and service action lists of an export; `--rule` checks a smart rule script or formula, where the Core doesn't allow `SLEEP` or `ADDERROR`; needs the .NET SDK 10+ (offline) |
+| `script-check.mjs <file\|folder>` | parse TapHome scripts offline before sending them, including the service attribute and service action lists of an export, with the repository's own parser (`script-parser.mjs`); reports functions that are too new for the Core; `--rule` checks a smart rule script or formula, where the Core doesn't allow `SLEEP` or `ADDERROR`; `--app` compares with the engine of the installed TapHome app and `--eval` runs the script in it (these two need the app and the .NET SDK 10+) |
 | `template.mjs <file.xml> [Id=value …]` | turn a template from TapHome's public Modbus or Packet Parser template library into the config JSON the app sends when importing it: parameters filled in, `--prefix` for names, `--select` for devices (offline, sends nothing) |
 | `exposed.mjs [query]` | exposed-device interfaces and their devices, with each TapHome API id mapped to the device on the Core; never prints the token or the webhook URL (read-only) |
 | `access.mjs [days] [--log]` | access control overview: readers, cards and their flags, week plans, card–reader–plan links, the access log summed up (read-only) |
@@ -135,6 +136,7 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 | `version.mjs [accept]` | is the Core the tested version (`schema/tested.json`), and does the schema fit it; `accept` records it as tested |
 | `roundtrip.mjs rules\|reconnect` | offline encoder check: decode, encode, compare bytes |
 | `build-schema.mjs [modelDir]` | regenerate `schema/taphome-schema.json` from a decompiled `TapHome.Core.Lib.Model`; each message tag keeps the class's `MinProtocolVersion` as `minProtocol`, and `ask.mjs` refuses a message the Core's protocol is too old for (exit 4) instead of waiting for a reply that never comes |
+| `build-script-language.mjs` | regenerate `schema/script-language.json` from the installed TapHome app |
 
 Environment variables:
 - `MODE=cloud` logs in with the TapHome account.
@@ -368,7 +370,7 @@ For a program that shows a change to the user before it happens, as TapHome-MCP 
 node probe/change.mjs plan request.json > plan.json    # sends nothing
 node probe/change.mjs apply plan.json                  # only after the user approved the plan
 ```
-`apply` refuses when the rule changed on the Core in the meantime. The Core stores a script that doesn't parse, too, and reports it about a second later (`TriggerErrorCode` 201 `FormulaParseException`); `apply` then puts the previous version back, or deletes the new rule. Tested live on 2026-12-26 on TEST devices and an Equation rule: create, edit, delete, undo of each, an outdated plan, and a broken formula in a new and in an existing rule.
+`plan` parses the rule's script and formulas with `probe/script-parser.mjs`, with the variables the rule defines, and refuses one that the Core couldn't read. `apply` refuses when the rule changed on the Core in the meantime. The Core stores a script that doesn't parse, too, and reports it about a second later (`TriggerErrorCode` 201 `FormulaParseException`); if that still happens, `apply` puts the previous version back, or deletes the new rule. Tested live on 2026-12-26 on TEST devices and an Equation rule: create, edit, delete, undo of each, an outdated plan, and a broken formula in a new and in an existing rule.
 
 ### Full rule editing (`probe/rule-edit.mjs`)
 
@@ -757,4 +759,4 @@ The round trips stay byte-identical with these fixes:
 
 ## License
 
-[MIT](LICENSE) for the code and texts written for this repository. **Exception:** it does not cover `schema/taphome-schema.json`, which was extracted from the TapHome app (see [schema/NOTICE.md](schema/NOTICE.md)), nor anything else that belongs to TapHome.
+[MIT](LICENSE) for the code and texts written for this repository. **Exception:** it does not cover `schema/taphome-schema.json` and `schema/script-language.json`, which were extracted from the TapHome app (see [schema/NOTICE.md](schema/NOTICE.md)), nor anything else that belongs to TapHome.

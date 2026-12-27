@@ -106,7 +106,7 @@ The new devices start with NaN values and `DeviceStatus` 256 until their first m
 - **Sending** is `MQTTPUBLISH(topic, data)` (`MqttPublishFunction`), in a write script of a device under a Packet Parser MQTT module.
   - `data` must be a string (sent as ISO-8859-1 bytes) or a `uint8` collection; a number fails. Convert with `TOSTRING` first.
   - The topic is used as given: it is **not** prefixed with `RootTopic` and doesn't need to match it.
-  - The function needs Core protocol 66, which `script-check` assumes.
+  - The function needs Core protocol 66.
   - Tested: a `PacketParserSwitch` with this `WriteSwitchStateScriptPacketParser`. `control.mjs <id> switch true|false` published `on`/`off` on `taphome-test/switch` within a second, as `mqtt-sub.mjs 'taphome-test/#'` showed. The script can go into `DeviceProperties` when the device is created, like a listener script.
 
 ```

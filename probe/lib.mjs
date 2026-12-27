@@ -123,6 +123,16 @@ export function ruleTexts(r) {
   if (r.LimitingConditionParameters?.EvaluationFormula) texts.ConditionFormula = r.LimitingConditionParameters.EvaluationFormula;
   return texts;
 }
+// what the Core knows when it reads one of these texts: options for checkScript (script-parser.mjs). From the Core's source:
+// ScriptTrigger, EvaluationTrigger, FormulaTrigger, FormulaLimitingCondition and their old versions.
+export function ruleScriptOptions(r, key) {
+  const p = r.TriggerParameters || {}, names = (...lists) => lists.flatMap((l) => l || []).map((x) => x.Abbreviation).filter(Boolean);
+  if (key === 'ConditionFormula') return { deviceVars: names(r.LimitingConditionParameters?.InputVariables), customErrors: false };
+  const type = p.$type ?? '', known = /V\d+$/.test(type); // the classes without a version came after protocol 89: not strict there
+  const sleep = /^(ScriptSmartRuleParametersV10|FormulaSmartRuleParametersV1[01])$/.test(type);
+  if (/^Script/.test(type)) return { vars: ['TriggerVariable', ...names(p.ReadOnlyVariables, p.ReadWriteVariables)], sleep, customErrors: false, assume: !known };
+  return { deviceVars: names(p.Variables, p.InputVariables), constants: ['LastState'], sleep, customErrors: false, assume: !known };
+}
 // every {Abbreviation, DeviceId, ValueLogType} a rule reads (script variables, formula inputs, condition variables)
 export function ruleVariables(r) {
   const out = [];

@@ -84,7 +84,7 @@ The tools below are the building blocks; use them for what the composite tools d
 | Create or update complete rules of any type, several at once, e.g. to swap priorities (TEST names only) | `rules-full.mjs <file.json> [--send]` (without `--send` it only checks the encoding) |
 | Create, rename or delete a virtual device or variable (TEST names only) | `devices-write.mjs` |
 | Media library | `media.mjs list\|get\|put\|delete` (put and delete: TEST names only) |
-| Check a script before sending it (parses it with the TapHome app's own engine, offline) | `script-check.mjs <file\|folder> [--vars a,b] [--eval] [--rule]`; `out/config/interfaces` checks every exported script, service attributes and actions included; `--rule` for rule scripts and formulas, where `SLEEP` and `ADDERROR` are not allowed |
+| Check a script before sending it (offline, needs only Node) | `script-check.mjs <file\|folder> [--vars a,b] [--rule]`; `out/config` checks every exported script, service attributes and actions included; `--eval` also runs it (needs the TapHome Windows app and the .NET SDK); `--rule` for rule scripts and formulas, where `SLEEP` and `ADDERROR` are not allowed |
 | What an MQTT device really publishes (read-only subscriber on the Core's MQTT Broker) | `mqtt-sub.mjs [topicFilter] [seconds] [--host ip] [--full]` (see `references/mqtt.md`) |
 | Exposed devices: which device is API id N (the REST TapHomeApi, its clients and the webhook use API ids, not Core ids) | `exposed.mjs [query]` (read-only; never prints the token or the webhook URL; see `references/exposed-devices.md`) |
 | Access control: readers, cards, week plans, who came in | `access.mjs [days] [--log]` (read-only; see `references/access-control.md`) |

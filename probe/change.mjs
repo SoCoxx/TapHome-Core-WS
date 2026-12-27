@@ -13,6 +13,7 @@
 // Unlike rule-edit.mjs and rules-full.mjs, this one works on any rule. What keeps it safe:
 //   - the rule is encoded strictly, and has to decode back to what was asked for (order of keys and default values aside)
 //   - a device the rule newly refers to has to exist
+//   - a script or formula has to parse, with the variables the rule defines (unless its previous version didn't either)
 //   - apply refuses when the rule changed on the Core after the plan was made
 //   - the Core also stores a script that doesn't parse. When it reports such an error right after storing, apply puts the
 //     previous version back (or deletes the new rule)
@@ -21,7 +22,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as P from './proto.mjs';
 import { WIRE_ORDER } from './schema.mjs';
-import { connect, dec, enc, errorLine, makeRuleDescriber, ruleTexts, schema, J } from './lib.mjs';
+import { connect, dec, enc, errorLine, makeRuleDescriber, ruleScriptOptions, ruleTexts, schema, J } from './lib.mjs';
+import { checkScript } from './script-parser.mjs';
 
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 class Refused extends Error {}
@@ -184,6 +186,17 @@ function checkDevices(idx, rule, before) {
   const missing = [...deviceRefs(parts(rule))].filter((id) => !known.has(id) && !idx.devById.has(id));
   if (missing.length) refuse(`there is no device with the id ${missing.join(', ')}`);
 }
+// The Core stores a script it can't read and only then reports the error, so it is parsed here before anyone is asked.
+export function checkScripts(protocol, rule, before) {
+  const check = (r, key, t) => checkScript(t, { protocol, ...ruleScriptOptions(r, key) });
+  const old = before ? ruleTexts(before) : {};
+  for (const [key, t] of Object.entries(ruleTexts(rule))) {
+    const r = check(rule, key, t);
+    if (r.ok || (key in old && !check(before, key, old[key]).ok)) continue;
+    const line = t.split(/\r?\n/)[r.line - 1]?.trim();
+    refuse(`the Core couldn't read ${key === 'ConditionFormula' ? "the condition's formula" : key}: line ${r.line}${line ? ` ("${line.slice(0, 120)}")` : ''}: ${r.error}`);
+  }
+}
 // the whole rule as text, with names instead of ids
 function text(idx, r) {
   const by = makeRuleDescriber((id) => (idx.devById.has(Number(id)) ? `"${idx.name(idx.devById.get(Number(id)))}"` : `(${id})`));
@@ -206,7 +219,7 @@ function rulePlan(kind, { idx }, { live, rule, bytes, warnings = [] }) {
     payload: { base: live ? hash(live.b) : null, previous: live?.b.toString('base64') ?? null, bytes: bytes?.toString('base64') ?? null },
   };
 }
-function planCreate(th, given) {
+function planCreate(th, given, before) {
   if (!given || typeof given !== 'object' || Array.isArray(given)) refuse('"rule" must be the definition of the new rule');
   for (const k of Object.keys(given)) if (['Id', 'IsDeleted', 'ChangesetId', ...DERIVED].includes(k)) refuse(`leave ${k} out of a new rule, the Core sets it`);
   if (typeof given.Name !== 'string' || !given.Name.trim()) refuse('the rule needs a Name');
@@ -218,6 +231,7 @@ function planCreate(th, given) {
   if (!like) warnings.push('no_example');
   else if (like.r.Version === Version && like.r.TriggerParameters?.$type !== rule.TriggerParameters.$type) refuse(`rule type ${type} uses ${like.r.TriggerParameters?.$type}, not ${rule.TriggerParameters.$type}`);
   checkDevices(th.idx, rule);
+  checkScripts(th.versions.live.protocolVersion, rule, before);
   return rulePlan('create_rule', th, { rule, bytes: encode(rule), warnings });
 }
 function planUpdate(th, { rule: q, edits }) {
@@ -227,6 +241,7 @@ function planUpdate(th, { rule: q, edits }) {
   if (typeof rule.Name !== 'string' || !rule.Name.trim()) refuse('the rule needs a Name');
   copyOrder(live.r, rule);
   checkDevices(th.idx, rule, live.r);
+  checkScripts(th.versions.live.protocolVersion, rule, live.r);
   const bytes = encode(rule);
   if (!fields(live.r, rule).length) refuse('the edits change nothing');
   return rulePlan('update_rule', th, { live, rule, bytes });
@@ -236,7 +251,7 @@ function planUndo(th, { plan, result }) {
   const previous = plan.payload.previous && Buffer.from(plan.payload.previous, 'base64');
   if (plan.kind === 'delete_rule') { // comes back as a new rule
     const old = dec.message(previous, 'TriggerModel');
-    const p = planCreate(th, { ...without(old, ['Id', 'Version', 'IsDeleted', 'ChangesetId', ...DERIVED]), IsEnabled: !!old.IsEnabled });
+    const p = planCreate(th, { ...without(old, ['Id', 'Version', 'IsDeleted', 'ChangesetId', ...DERIVED]), IsEnabled: !!old.IsEnabled }, old);
     return { ...p, warnings: [...p.warnings, 'new_id'] };
   }
   const live = liveRules(th.conf).find((x) => x.r.Id === result.id);
