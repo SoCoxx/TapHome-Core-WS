@@ -11,6 +11,7 @@
 // env ALL=1 also shows value changes and aggregated values.
 import * as P from './proto.mjs';
 import { openSession } from './session.mjs';
+import { expandConf } from './light.mjs';
 import { loadConfig } from './config.mjs';
 import { schema, dec, enc, J, makeIndex, translator, logEntries, logLine, errorLine } from './lib.mjs';
 
@@ -23,10 +24,10 @@ const logArgs = after('--log'), errArgs = after('--errors-of');
 const first = args.findIndex((a) => a.startsWith('--'));
 const seconds = Number(args.slice(0, first >= 0 ? first : undefined).find((a) => /^\d+$/.test(a)) || 120);
 const tagMap = schema.tagMap;
-const QUIET = /DeviceValueChanged|AggregatedValueChanged|Ping|Pong|Acknowledg|ModuleUptime/;
+const QUIET = /DeviceValues?Changed|NewDeviceValuesSnapshotId|AggregatedValueChanged|Ping|Pong|Acknowledg|ModuleUptime/;
 
 const s = await openSession({ ...cfg.session(), tagMap, log: () => {} });
-const conf = dec.message(s.reconnectRaw, 'MessageBase');
+const conf = expandConf(dec.message(s.reconnectRaw, 'MessageBase'), dec);
 const idx = makeIndex(conf, translator(cfg));
 const send = (m) => s.conn.sendBinary(enc.message({ ...m, RequestsId: s.newRequestId() }, 'MessageBase'));
 

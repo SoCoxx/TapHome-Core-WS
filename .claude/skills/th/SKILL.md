@@ -106,7 +106,7 @@ Writes have kept every test reversible when done this way. There are two tiers.
 
 ### Tested writes: just do them
 
-When the user asks for a change that uses a write already tested live, carry it out without presenting a plan or waiting for approval. The user's request is the approval. Tested writes are:
+When the user asks for a change that uses a write already tested live, carry it out without presenting a plan or waiting for approval. The user's request is the approval. **On a Core with protocol 90 and up (2026.1)** only what `references/new-core.md` lists under "What was tested" counts as tested; try anything else below on TEST objects first. Tested writes are:
 - device control with `control.mjs` (switch, set a value, push-button actions, module LED; the blind stop, forced-move and declare-position keys only on a TEST virtual blind)
 - creating a rule (PushButton, Switch, DailySchedule, CountdownTimer, Equation, WeekSchedule, MultiValueSwitch, LightingTimer, Script, KeepDefaultValues, PushButtonDimming, PushButtonBlindControl, light scenes, DeviceStatusNotification, the Alarm and BlindsAccordingToSun rules on TEST virtual devices only (read the two traps in `references/rule-types.md` first: a wrong sun rule stops the minute tick for other rules), and the LimitTemperature safety rule on TEST devices only, since on a real device it forces it off; `references/smart-rules.md`), push-notification actions (`NotifyAction`) addressed to the receivers the user named, timed actions (a single PWM pulse, a hold), editing a rule with `rule-edit.mjs` (actions, name, `IsEnabled`, `Priorities`, an action's "set operation mode to A"), and renaming/deleting TEST rules with `rules-write.mjs`
 - every section of `references/writing.md` that isn't marked as untested (virtual devices and variables and each virtual type's own settings (state names, multi-value indexes, read-only, value conversions, tunable white outputs, meters and meter groups), device properties such as zone/category/name and a thermostat's sensor, value history, single statistics and deleting history, manual override and its setting, zones and section dashboards (new content built from scratch), the shared favourites order (everybody sees it, so only what the user named, and keep the old list), date periods and their intervals, exports, media, week plans)
@@ -166,11 +166,12 @@ Never touch these, even when asked casually without a specific plan (the tested 
 1. Run `pull <id>`. Edit `out/edit/<id>.json`, copying action shapes from existing rules in `out/config/smartrules/`.
 2. Run `push <id>` (a dry run). It shows a field diff, and it refuses if there are typos, if the `Id` changed, or if the live rule changed since the pull.
 3. If the diff shows only what you intended, run `push <id> --send` (a tested write; see "Safety routine").
-4. The Core fills in `TriggerInputs` and `Priorities` itself. `restore <id> --send` undoes the change.
+4. The Core fills in `TriggerInputs` and the priorities itself. `restore <id> --send` undoes the change.
 
 ## Reference files
 
 Read only the one you need:
+- `references/new-core.md`: **read it first when the Core has protocol 90 or newer** (Core 2026.1; `version.mjs` shows it): new value types, rule types and shapes, `MessageExecuteActions`, changes in scripts, what was tested there. The other files describe protocol 89 unless they say otherwise.
 - `references/protocol.md`: connection, framing, auth, encoder rules and gotchas (Node's built-in WebSocket fails; use `rawws.mjs`).
 - `references/smart-rules.md`: `TriggerModel` fields, limiting conditions, action shapes, rule types, and details of writing and editing rules.
 - `references/rule-types.md`, compiled from the decompiled app:

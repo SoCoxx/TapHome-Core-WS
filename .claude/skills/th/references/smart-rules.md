@@ -1,5 +1,7 @@
 # Smart rules
 
+The shapes here are those of a Core up to protocol 89. For Core 2026.1 see `new-core.md` first.
+
 ## Where they are
 
 `MessageReconnectResponse.SmartRules` is a list of serialized `TriggerModel` blobs (base64 in `out/reconnect.json`). Decode each one with `dec.message(buf, 'TriggerModel')`. Some are `IsDeleted` tombstones: the app hides them, and the Core reuses their ids for new rules.

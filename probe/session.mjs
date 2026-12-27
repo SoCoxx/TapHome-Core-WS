@@ -7,11 +7,13 @@ import { randomBytes } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as P from './proto.mjs';
+import { brotliDecompressSync } from 'node:zlib';
 import { connectRaw, messageStream } from './rawws.mjs';
 import { SCHEMA_DIR } from './schema.mjs';
 
-// schema/tested.json: what this client sends (client) and the Core it was last tested against (core). TapHome changes
-// the protocol from time to time, so every session compares the Core's reconnect reply with it: on any difference,
+// schema/tested.json: what this client sends (client), the Core it was last tested against (core) and the last one of each
+// older protocol it still works with (olderCores). TapHome changes the protocol from time to time, so every session compares
+// the Core's reconnect reply with them: when it is none of them,
 // reads go on with a warning and writes are refused (UNTESTED_OK=1 overrides). node probe/version.mjs checks a new
 // Core and records it as tested.
 export const TESTED_FILE = join(SCHEMA_DIR, 'tested.json');
@@ -32,8 +34,10 @@ export function coreVersions(body) {
   }
   return { version: P.str(P.get(body, 28)), protocolVersion: Number(P.get(body, 9)?.v ?? 0n), triggerVersions };
 }
+// the tested Core to compare a live one with: the one with its protocol, otherwise the newest
+export const testedCore = (live) => (TESTED.olderCores || []).find((c) => c.protocolVersion === live.protocolVersion) ?? TESTED.core;
 // what differs from the tested Core; [] = it is the tested one
-export function versionDiffs(live, tested = TESTED.core) {
+export function versionDiffs(live, tested = testedCore(live)) {
   const d = [];
   if (live.version !== tested.version) d.push(`core "${live.version}" (tested "${tested.version}")`);
   if (live.protocolVersion !== tested.protocolVersion) d.push(`protocol ${live.protocolVersion} (tested ${tested.protocolVersion})`);
@@ -41,6 +45,30 @@ export function versionDiffs(live, tested = TESTED.core) {
   const rules = [...new Set([...Object.keys(lt), ...Object.keys(tt)])].filter((k) => lt[k] !== tt[k]).map((k) => `type ${k} ${tt[k] ?? '-'}->${lt[k] ?? '-'}`);
   if (rules.length) d.push(`smart rule formats ${rules.join(', ')}`);
   return d;
+}
+
+// From protocol 90 the Core sends large messages as MessageCompressed (tag 99): 1 data, 2 compression (1 = Brotli),
+// 3 length once decompressed, 4 chunk index, 5 chunk count, 6 chunk group. The type and length can come with any chunk.
+// Returns a function for each received frame -> the message inside, or null while chunks are missing.
+export function decompressor(tagMap) {
+  const groups = new Map();
+  return (raw) => {
+    const m = P.unwrap(raw, tagMap);
+    if (m.tag !== 99) return raw;
+    const num = (f) => Number(P.get(m.body, f)?.v ?? 0n);
+    const total = Math.max(1, num(5)), id = num(6);
+    const g = (total > 1 && groups.get(id)) || { parts: [], got: 0, type: 0, length: 0 };
+    g.type ||= num(2);
+    g.length ||= num(3);
+    if (!g.parts[num(4)]) g.got++;
+    g.parts[num(4)] = Buffer.from(P.get(m.body, 1)?.v ?? []);
+    if (g.got < total) { groups.set(id, g); return null; }
+    groups.delete(id);
+    if (g.type !== 1) throw new Error(`unknown compression type ${g.type} of a message from the Core`);
+    const out = brotliDecompressSync(Buffer.concat(g.parts));
+    if (out.length !== g.length) throw new Error(`decompressed message has ${out.length} bytes, expected ${g.length}`);
+    return out;
+  };
 }
 
 function deviceId() {
@@ -118,8 +146,9 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
       P.fBool(9, cred.isLocal), P.fVarint(10, PROTO_VER),
     ])));
     let lr;
+    const receive = receiver(lc);
     for (;;) {
-      const m = await lc.next();
+      const m = await receive();
       if (!m) throw new Error('login socket closed');
       lr = P.unwrap(m, tagMap);
       if (lr.tag === 109) break;
@@ -138,19 +167,33 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
     toAck.push((BigInt(m.type) << 32n) | BigInt.asUintN(32, BigInt(m.requestsId)));
   };
 
+  // the next message, decompressed. A compressed message is acknowledged as it arrived; the one inside needs no ack.
+  function receiver(conn, ack = () => {}) {
+    const decompress = decompressor(tagMap);
+    return async (ms = 15000) => {
+      for (const until = Date.now() + ms; ;) {
+        const raw = await conn.next(Math.max(1, until - Date.now()));
+        if (!raw) return raw;
+        ack(P.unwrap(raw, tagMap));
+        const msg = decompress(raw);
+        if (msg) return msg;
+      }
+    };
+  }
+
   async function reconnect({ locationId, sessionId }, dbHash) {
     const c = await open(host, '/Core');
+    const receive = receiver(c, stamp);
     c.sendBinary(P.wrap(110, Buffer.concat([
       P.fGuid(1, locationId), P.fString(2, login), P.fGuid(3, sessionId), P.fBool(4, cred.isLocal),
       P.fString(5, 'Windows'), P.fString(6, SW_VERSION), P.fString(7, dev), P.fString(8, 'ws-probe'),
       P.fVarint(11, PROTO_VER), ...(dbHash ? [P.fBytes(24, dbHash)] : []),
     ]), 1));
     for (;;) {
-      const raw = await c.next(60000);
+      const raw = await receive(60000);
       if (!raw) throw new Error(`reconnect socket closed ${JSON.stringify(c.closeInfo())}`);
       const m = P.unwrap(raw, tagMap);
-      stamp(m);
-      if (m.tag === 111) return { c, rr: m, raw, res: Number(P.get(m.body, 1)?.v ?? 0n), hash: dbHash };
+      if (m.tag === 111) return { c, receive, rr: m, raw, res: Number(P.get(m.body, 1)?.v ?? 0n), hash: dbHash };
     }
   }
   async function attempt(sess, dbHash) {
@@ -176,7 +219,7 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
   }
   if (r.res === 6) throw new Error(TOO_OLD);
   if (r.res !== 1) throw new Error(`reconnect failed, ReconnectResult=${r.res}`);
-  const { c, raw } = r;
+  const { c, receive, raw } = r;
   const live = coreVersions(r.rr.body);
   const diffs = versionDiffs(live);
   if (diffs.length && warn)
@@ -196,7 +239,7 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
     reconnectRaw: raw,
     locationId: sess.locationId,
     stamp,
-    versions: { live, tested: TESTED.core, diffs },
+    versions: { live, tested: testedCore(live), diffs },
     // write tools call this right before sending a write: on an untested Core it prints why and exits (code 3)
     requireTested(what = 'write') {
       if (!diffs.length) return;
@@ -208,7 +251,7 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
       process.exit(3);
     },
     newRequestId: () => nextId++,
-    async next(ms) { const r = await c.next(ms); if (r) stamp(P.unwrap(r, tagMap)); return r; },
+    next: receive,
     close,
   };
 }

@@ -12,12 +12,16 @@ import * as P from './proto.mjs';
 import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
+import { expandConf, propertyRequest, addProperties, valueTypeName, multiValueStates, dataValue } from './light.mjs';
 
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const schema = loadSchema();
 export const dec = makeDecoder(schema);
 export const enc = makeEncoder(schema, { strict: true });
 export const J = (o, sp) => JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? v.toString() : Number.isNaN(v) ? 'NaN' : v), sp);
+export { valueTypeName, multiValueStates };
+// the value type of a rule's variable or request: a name up to protocol 89, a number since then
+export const vltOf = (x) => x.ValueLogType ?? valueTypeName(x.ValueTypeId ?? 0, schema.enums);
 export const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
 
 // ---------- time ----------
@@ -74,26 +78,46 @@ export const connIds = (c) => [...new Set([
 // generic, type-independent rule summary (used by export.mjs for smartrules.txt). devName(id) -> '12 "Name"'
 export function makeRuleDescriber(devName) {
   function describeRequest(q) { // ValueLogTypeValueRequest
-    const p = q.Parameters?.DoubleParameters?.Value ?? q.Parameters?.RangeParameters ?? '';
-    const t = q.TimingParameters ? ` [${q.TimingParameters.$type.replace(/TimingParameters$/, '')}${q.TimingParameters.PulseWidthMs ? ' ' + q.TimingParameters.PulseWidthMs + ' ms' : ''}${q.TimingParameters.DelayMs ? ' delay ' + q.TimingParameters.DelayMs + ' ms' : ''}]` : '';
-    return `${q.ActionType ?? 'None'} ${q.ValueLogType}${p !== '' ? ' ' + (typeof p === 'object' ? JSON.stringify(p) : p) : ''}${t}`;
+    const np = q.Parameters?.Parameters; // DataTypes by name since protocol 90, as a rule only Value
+    const p = np ? Object.entries(np).map(([k, v]) => (k === 'Value' ? dataType(v) : `${k} ${dataType(v)}`)).join(' ') : q.Parameters?.DoubleParameters?.Value ?? q.Parameters?.RangeParameters ?? '';
+    const t = q.TimingParameters ? ` [${q.TimingParameters.$type.replace(/TimingParameters$/, '')}${q.TimingParameters.PulseWidthMs ? ' ' + q.TimingParameters.PulseWidthMs + ' ms' : ''}${q.TimingParameters.DelayMs ? ' delay ' + q.TimingParameters.DelayMs + ' ms' : ''}]`
+      : q.TimerParameters ? ` [${q.TimerParameters.Type ?? 'timer'}${Object.entries(q.TimerParameters.Parameters || {}).map(([k, v]) => ` ${k} ${dataType(v)}`).join('')}]` : '';
+    return `${q.ActionType ?? 'None'} ${vltOf(q)}${p !== '' ? ' ' + (typeof p === 'object' ? JSON.stringify(p) : p) : ''}${t}`;
   }
-  function describeAction(a) { // ActionModel
-    if (a.ActionType === 'NotifyAction') return `notify "${a.Parameters?.Title ?? ''}" ${a.Parameters?.Message ?? ''}`.trim();
-    const p = a.Parameters || {};
-    return `${devName(p.OutputDeviceId)}: ${(p.ValueLogTypeValueRequests || []).map(describeRequest).join(', ')}`;
+  function describeAction(a, own = []) { // ActionModel; own = the rule's devices, for an action that names none
+    if (/^Notify/.test(a.ActionType)) { const n = a.NotifyActionParameters ?? a.Parameters ?? {}; return `notify "${n.Title ?? ''}" ${n.Message ?? ''}`.trim(); }
+    const p = a.DeviceActionParameters ?? a.Parameters ?? {};
+    return `${p.OutputDeviceId ? devName(p.OutputDeviceId) : own.map(devName).join(', ')}: ${(p.ValueTypeValueRequests ?? p.ValueLogTypeValueRequests ?? []).map(describeRequest).join(', ')}`;
   }
+  // protocol 90 and up: what starts a rule is a list of { Parameters: { DeviceTrigger }, DeviceIds, Actions } or { DeviceId, Parameters: [{ ValueType }] }
+  function describeTrigger(t, own = []) {
+    if (t.Abbreviation) return `${devName(t.DeviceId)}.${vltOf(t)}`; // a script's variable
+    if (t.DeviceId) return `${devName(t.DeviceId)}.${(t.Parameters || []).map((p) => valueTypeName(p.ValueType, schema.enums)).join('/')}`;
+    const d = t.Parameters?.DeviceTrigger, tt = t.Parameters?.TimeTrigger;
+    if (tt) return `time ${tt.TimeFrame ?? ''} ${when(tt.TimeStart)} .. ${when(tt.TimeEnd)}`;
+    if (!d) return J(t.Parameters ?? {});
+    const press = (s) => (d.ValueType === 52 ? s.replace(/\d+/g, (n) => schema.enums.ClickKind?.[n]?.replace('Tripple', 'Triple') ?? n) : s);
+    const args = Object.entries(d.Parameters || {}).map(([k, v]) => `${/^Value/.test(k) ? '' : `${k} `}${press(dataType(v).replace(/^Collection /, ''))}`).join(' ');
+    return `${(t.DeviceIds ?? own).map(devName).join(', ')}.${valueTypeName(d.ValueType, schema.enums)} ${d.TriggerType ?? 'changes'} ${args}`.trim();
+  }
+  // SchedulableTimeModel: day of the time frame, seconds from its start or from sunrise / sunset
+  const when = (s = {}) => { const o = (s.TimeOffset ?? 0) | 0; return `day ${s.Day ?? 0} ${/^Sun/.test(s.OffsetFrom) ? `${s.OffsetFrom}${o ? ` ${o > 0 ? '+' : ''}${+(o / 60).toFixed(1)} min` : ''}` : clock(`${o}s`)}`; };
   // *Ids / *Id fields name devices, *Actions fields hold ActionModel lists
   return function describeRule(r) {
     const tp = r.TriggerParameters || {};
-    const lines = [`#${r.Id} ${r.Name}  [${r.TriggerParameters?.$type?.replace(/TriggerParameters$/, '') ?? `type ${r.TriggerTypeId}`}]${r.IsEnabled ? '' : '  (disabled)'}`];
+    const lines = [`#${r.Id} ${r.Name}  [${r.TriggerParameters?.$type?.replace(/(Trigger|SmartRule)Parameters$/, '') ?? `type ${r.TriggerTypeId}`}]${r.IsEnabled ? '' : '  (disabled)'}`];
     for (const [k, v] of Object.entries(tp)) {
       if (k === '$type') continue;
       if (/Ids?$/.test(k) && (typeof v === 'number' || Array.isArray(v))) lines.push(`  ${k}: ${[].concat(v).map(devName).join(', ')}`);
+      else if (/Triggers?$/.test(k) && v && typeof v === 'object') for (const t of [v].flat()) {
+        lines.push(`  ${k}: ${describeTrigger(t, tp.DeviceIds)}`);
+        for (const a of t.Actions || []) lines.push(`    -> ${describeAction(a)}`);
+      } else if (k === 'ScheduledActions') for (const s of v) lines.push(`  ${when(s.SchedulableTime)} -> ${describeAction(s.ActionModel ?? {}, tp.DeviceIds)}`);
+      else if (/Actions$/.test(k) && v && !Array.isArray(v) && Array.isArray(Object.values(v)[0])) for (const [n, l] of Object.entries(v)) for (const a of l) lines.push(`  ${k} ${n} -> ${describeAction(a)}`);
       else if (/Actions$/.test(k) && Array.isArray(v)) for (const a of v) lines.push(`  ${k} -> ${describeAction(a)}`);
-      else if (/Actions$/.test(k) && v && typeof v === 'object') lines.push(`  ${k}: ${Object.entries(v).map(([id, x]) => `${devName(id)}=${x}`).join(', ')}`);
+      else if (/Actions$/.test(k) && v && typeof v === 'object') lines.push(`  ${k}: ${Object.entries(v).map(([id, x]) => [id, x && typeof x === 'object' ? J(x) : x]).map(([id, x]) => `${devName(id)}=${x}`).join(', ')}`);
       else if (/Script|Formula/.test(k) && typeof v === 'string') lines.push(`  ${k}: ${v.split(/\r?\n/).length} line(s), see file`);
-      else if (Array.isArray(v) && v[0]?.Abbreviation) lines.push(`  ${k}: ${v.map((x) => `${x.Abbreviation}=${devName(x.DeviceId)}.${x.ValueLogType}`).join(', ')}`);
+      else if (Array.isArray(v) && v[0]?.Abbreviation) lines.push(`  ${k}: ${v.map((x) => `${x.Abbreviation}=${devName(x.DeviceId)}.${vltOf(x)}`).join(', ')}`);
       else if (typeof v !== 'object') lines.push(`  ${k}: ${/Time/.test(k) ? clock(v) : v}`);
     }
     // limiting condition: the rule only acts while it holds
@@ -101,6 +125,8 @@ export function makeRuleDescriber(devName) {
     if (lc) {
       const kind = lc.$type.replace(/LimitingConditionParameters$/, '');
       let detail = '';
+      if (lc.Boundaries) detail = ` ${lc.TimeFrame ?? ''}, ${lc.IsFirstIntervalLimiting ? 'blocked' : 'allowed'} first, changes at ${lc.Boundaries.map(when).join(', ')}`; // protocol 90 and up
+      else
       if (lc.NonLimitingTimeStart !== undefined || lc.NonLimitingTimeEnd !== undefined) // Time: acts inside start..end
         detail = ` ${clock(lc.NonLimitingTimeStart ?? '0s')}..${clock(lc.NonLimitingTimeEnd ?? '0s')}`;
       else if (lc.SwitchId !== undefined) // Switch: acts only while the switch is in a marked state (Is…Limiting = allowed, the name is misleading)
@@ -111,7 +137,7 @@ export function makeRuleDescriber(devName) {
       }
       lines.push(`  condition${r.IsLimitingConditionEnabled ? '' : ' (disabled)'}: ${kind}${detail}`);
       if (lc.InputVariables?.length)
-        lines.push(`    variables: ${lc.InputVariables.map((x) => `${x.Abbreviation}=${devName(x.DeviceId)}.${x.ValueLogType}`).join(', ')}`);
+        lines.push(`    variables: ${lc.InputVariables.map((x) => `${x.Abbreviation}=${devName(x.DeviceId)}.${vltOf(x)}`).join(', ')}`);
       if (lc.EvaluationFormula) for (const l of lc.EvaluationFormula.split(/\r?\n/)) if (l.trim()) lines.push(`    | ${l}`);
     }
     return lines.join('\n');
@@ -128,7 +154,10 @@ export function ruleTexts(r) {
 export function ruleScriptOptions(r, key) {
   const p = r.TriggerParameters || {}, names = (...lists) => lists.flatMap((l) => l || []).map((x) => x.Abbreviation).filter(Boolean);
   if (key === 'ConditionFormula') return { deviceVars: names(r.LimitingConditionParameters?.InputVariables), customErrors: false };
-  const type = p.$type ?? '', known = /V\d+$/.test(type); // the classes without a version came after protocol 89: not strict there
+  const type = p.$type ?? '';
+  // Classes without a version came after protocol 89. In a script they define only its own variables, no TriggerVariable (tested).
+  if (type === 'ScriptSmartRuleParameters') return { vars: names(p.ReadOnlyVariables, p.ReadWriteVariables), customErrors: false };
+  const known = /V\d+$/.test(type) || /^(Formula|Equation)SmartRuleParameters$/.test(type); // not strict in one not seen yet
   const sleep = /^(ScriptSmartRuleParametersV10|FormulaSmartRuleParametersV1[01])$/.test(type);
   if (/^Script/.test(type)) return { vars: ['TriggerVariable', ...names(p.ReadOnlyVariables, p.ReadWriteVariables)], sleep, customErrors: false, assume: !known };
   return { deviceVars: names(p.Variables, p.InputVariables), constants: ['LastState'], sleep, customErrors: false, assume: !known };
@@ -139,6 +168,7 @@ export function ruleVariables(r) {
   for (const [k, v] of Object.entries(r.TriggerParameters || {}))
     if (Array.isArray(v) && v[0]?.Abbreviation) for (const x of v) out.push({ where: k, ...x });
   for (const x of r.LimitingConditionParameters?.InputVariables || []) out.push({ where: 'condition', ...x });
+  for (const x of out) x.ValueLogType = vltOf(x);
   const seen = new Set();
   return out.filter((x) => { const key = `${x.Abbreviation}|${x.DeviceId}|${x.ValueLogType}`; if (seen.has(key)) return false; seen.add(key); return true; });
 }
@@ -165,8 +195,12 @@ export function makeIndex(conf, T = (s) => s) {
     for (const id of connIds(r.TriggerInputs)) add(id, r, 'input');
     for (const id of connIds(r.LimitingConditionInputs)) add(id, r, 'condition');
     for (const v of ruleVariables(r)) add(v.DeviceId, r, v.where === 'condition' ? 'condition' : 'variable');
-    for (const id of Object.keys(r.Priorities || {}).map(Number)) add(id, r, 'output');
   }
+  // the devices a rule writes to -> its priority there. In the rule itself up to protocol 89, a list of its own since then.
+  const written = new Map(rules.map((r) => [r.Id, new Map(Object.entries(r.Priorities || {}).map(([id, p]) => [Number(id), p]))]));
+  for (const a of conf.DeviceAffectingObjects || []) if (a.AffectingObjectTypeId === 1) written.get(a.AffectingObjectId)?.set(a.DeviceId, a.Priority ?? 0);
+  const outputs = (r) => written.get(r.Id) ?? new Map();
+  for (const r of rules) for (const id of outputs(r).keys()) add(id, r, 'output');
 
   // current values: {ValueLogType: {value, at}} (protobuf omits 0, so a missing Value is 0)
   function values(x) {
@@ -184,10 +218,9 @@ export function makeIndex(conf, T = (s) => s) {
     if (type === 'OperationMode') return ` (${schema.enums.DeviceOperationMode?.[v] ?? '?'})`;
     if (type === 'DeviceStatus') return ` (${deviceStatusText(v)})`;
     if (!/MultiValueSwitch/.test(type) || v == null) return '';
-    const p = x?.DeviceProperties || {};
-    if (!(`Value${v}Name` in p)) return '';
-    if (Number(p[`Value${v}Index`]) >= 64) return ' (hidden slot: the app shows --)';
-    return p[`Value${v}Name`] ? ` (${show(p[`Value${v}Name`])})` : '';
+    if (!/^MultiValueSwitch(Desired)?State$/.test(type)) return ''; // the on/off part and the value when on are plain numbers
+    const s = multiValueStates(x).find((q) => q.value === v);
+    return !s ? '' : s.hidden ? ' (hidden slot: the app shows --)' : s.name ? ` (${show(s.name)})` : '';
   }
   const fmtVal = (v) => (v == null ? 'null' : typeof v === 'number' && !Number.isInteger(v) ? String(+v.toFixed(3)) : String(v));
   // one value: "SwitchState=1" or "MultiValueSwitchState=6 (Legionella)"; with {since} also " since 11-24 16:00"
@@ -200,7 +233,7 @@ export function makeIndex(conf, T = (s) => s) {
   // DeviceStatus only when not 0 (OK), and not the SwitchState/DesiredState a multi-value switch mirrors
   function interesting(x) {
     const vals = values(x);
-    return Object.keys(vals).filter((k) => !(k === 'OperationMode' && vals[k].value !== 1) && !(k === 'DeviceStatus' && !vals[k].value)
+    return Object.keys(vals).filter((k) => !/^(MultiValueSwitchState|AnalogOutputValue|HueBrightness)(SwitchState|WhenOn)$/.test(k)).filter((k) => !(k === 'OperationMode' && vals[k].value !== 1) && !(k === 'DeviceStatus' && !vals[k].value)
       && !(k === 'SwitchState' && 'MultiValueSwitchState' in vals) && !(k === 'MultiValueSwitchDesiredState' && 'MultiValueSwitchState' in vals));
   }
   const valuesLine = (x, opts) => interesting(x).map((k) => valueText(x, k, opts)).join('  ');
@@ -259,7 +292,7 @@ export function makeIndex(conf, T = (s) => s) {
     throw ambiguous('rule', q, l, (r) => `#${r.Id}  ${r.Name}`);
   }
   const describeRule = makeRuleDescriber(devName);
-  return { conf, devById, dashById, rules, ruleById, byDevice, name, devName, ruleName, groupName, values, valueText, valuesLine, timerLines,
+  return { conf, devById, dashById, rules, ruleById, byDevice, outputs, name, devName, ruleName, groupName, values, valueText, valuesLine, timerLines,
     findDevices, findRules, resolveDevice, resolveRule, describeRule, show };
 }
 
@@ -277,7 +310,7 @@ export async function connect({ offline = !!process.env.OFFLINE } = {}) {
   }
   const tagMap = schema.tagMap;
   const s = await openSession({ ...cfg.session(), tagMap, log: () => {} });
-  const conf = dec.message(s.reconnectRaw, 'MessageBase');
+  const conf = expandConf(dec.message(s.reconnectRaw, 'MessageBase'), dec);
   // send one request and return its decoded reply (null on timeout). Unrelated messages that arrive meanwhile are dropped,
   // or handed raw to each(). send() is ask() for a body that is already encoded.
   const rawParts = (raw) => { const m = P.unwrap(raw, tagMap); return m.tag === 383 ? P.all(m.body, 1).map((f) => f.v) : [raw]; }; // 383 = container of several messages
@@ -309,11 +342,21 @@ export async function connect({ offline = !!process.env.OFFLINE } = {}) {
       if (each) for (const r of rawParts(raw)) each(r);
     }
   }
-  return { conf, idx: makeIndex(conf, T), live: true, ask, send, listen, locationId: s.locationId, versions: s.versions, requireTested: s.requireTested,
+  const props = propertyRequest(conf); // one more question on a Core with protocol 90 and up
+  if (props) addProperties(conf, await ask(props, { timeout: 30000 }));
+  return { conf, idx: makeIndex(conf, T), live: true, ask, send, listen, locationId: s.locationId, versions: s.versions, requireTested: s.requireTested, reconnectRaw: s.reconnectRaw,
     close() { s.close(); setTimeout(() => process.exit(0), 300); } };
 }
 
 // ---------- reply decoders ----------
+// MessageGetAffectingObjectsInfoResponse -> [{ id, status }] of the rules that write a device. Up to protocol 89 the Core
+// sends { TriggerId, Status }; since then a list of everything that affects the device, with what each one applied.
+export function writingRules(r) {
+  if (!r?.AffectingObjectInfo) return Object.values(r?.Actions || {}).map((a) => ({ id: a.TriggerId, status: a.Status ?? 'NoInfo' }));
+  return r.AffectingObjectInfo.filter((x) => x.Id?.AffectingObjectType === 'SmartRule').map((x) => ({ id: x.Id.AffectingObjectId ?? 0,
+    status: x.AffectingObjectIsDisabled || x.DisabledOnThisDevice ? 'Disabled' : x.IsLimited ? 'LimitedByCondition'
+      : (x.Parameters || []).map((p) => p.DeviceActionApplicationStatus).find(Boolean) ?? 'ReturnedNoAction' }));
+}
 // HistoryItemsSerializer.ProcessDeserializedContainer: per session a start time, time deltas (s) and one value array.
 // Returns [isoUtc, value, sessionId] points.
 export function historyPoints(container) {
@@ -352,7 +395,7 @@ export const logEntries = (r) => [...(r?.ValueChangedLogEntriesV1 || r?.AddedVal
 export function logLine(e, idx = null) {
   const t = localTime(thDate(e.TapHomeTime));
   const num = (v) => (typeof v === 'object' && v ? dataType(v) : Number.isNaN(v) ? 'NaN' : v);
-  const vals = (e.Values || []).map((v) => `${v.Key}=${num(v.Value)}`).join(' ');
+  const vals = (e.Values || []).map((v) => `${typeof v.Key === 'number' ? valueTypeName(v.Key, schema.enums) : v.Key}=${num(v.Value)}`).join(' ');
   const h = e.HandlingStatus || {};
   const via = [h.LastTriggerId && (idx ? idx.ruleName(h.LastTriggerId, 32) : `rule ${h.LastTriggerId}`),
     h.FirstDeviceId && `from device ${idx ? idx.devName(h.FirstDeviceId) : h.FirstDeviceId}`,
@@ -370,8 +413,12 @@ export function dataType(d) {
   if (!d) return 'null';
   const id = d.DataTypeProtobuf ?? d.SerializerValueTypeId ?? 0;
   if (COMPACT[id]) return COMPACT[id];
-  if (id === 16) return `${d.DoubleAsFloatValue ?? 0}`;
-  for (const k of ['DoubleValue', 'IntValue', 'FloatValue']) if (d[k] !== undefined) return `${d[k]}`;
+  if (d.Bytes !== undefined || id === 16 || id >= 32 || ['DoubleAsFloatValue', 'DoubleValue', 'IntValue', 'FloatValue'].some((k) => d[k] !== undefined)) {
+    const v = dataValue(d, dec, schema);
+    if (typeof v.value === 'string' && v.kind === 'String') return JSON.stringify(v.value.length > 200 ? `${v.value.slice(0, 200)}…` : v.value);
+    if (v.label) return `${v.value} (${v.label})`;
+    return v.value && typeof v.value === 'object' ? `${v.kind} ${J(v.value).slice(0, 300)}` : `${v.value}`;
+  }
   const t = DT[id] ?? `type${id}`;
   if (d.ProtoString !== undefined) return t === 'String' ? JSON.stringify(d.ProtoString.length > 200 ? `${d.ProtoString.slice(0, 200)}…` : d.ProtoString) : `${t} ${d.ProtoString}`;
   const b = Buffer.alloc(8); b.writeBigInt64LE(BigInt(d.SerializerValueBytes ?? 0));

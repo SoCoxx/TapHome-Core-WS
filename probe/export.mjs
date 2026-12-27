@@ -116,6 +116,8 @@ for (const ccu of [...d.Ccus].sort((a, b) => a.CcuId - b.CcuId)) {
 // Priorities keys = devices the rule writes to (outputs), value = the rule's priority on that device
 const rules = (d.SmartRules || []).map((b) => dec.message(Buffer.from(b, 'base64'), 'TriggerModel')).filter((r) => !r.IsDeleted);
 for (const r of rules) r.Name = T(r.Name);
+const written = {}; // protocol 90 and up: not in the rule but in a list of its own
+for (const a of d.DeviceAffectingObjects || []) if (a.AffectingObjectTypeId === 1) (written[a.AffectingObjectId] ||= []).push(a.DeviceId);
 const devName = (id) => `${id} "${devById[id]?.Name ?? 'missing'}"`;
 // generic, type-independent summary (lib.mjs)
 const describeRule = makeRuleDescriber(devName);
@@ -125,7 +127,7 @@ const rulesDir = join(outDir, 'smartrules');
 const ruleIndex = [];
 for (const r of rules.sort((a, b) => a.Id - b.Id)) {
   const inputs = connIds(r.TriggerInputs), condInputs = connIds(r.LimitingConditionInputs);
-  const outputs = Object.keys(r.Priorities || {}).map(Number);
+  const outputs = [...(written[r.Id] ?? Object.keys(r.Priorities || {}).map(Number))];
   for (const [role, ids] of [['input', inputs], ['condition', condInputs], ['output', outputs]]) {
     for (const id of ids) (byDevice[id] ||= { device: devById[id]?.Name ?? null, rules: [] }).rules.push({ id: r.Id, name: r.Name, role });
   }

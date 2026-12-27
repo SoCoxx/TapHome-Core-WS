@@ -8,7 +8,7 @@
 // Usage: node why.mjs <device id | name words> [--log N] [--brief]
 //   --log N   log lines to show, newest last (default 20; the Core keeps about 40)
 //   --brief   no rule summaries, only status and variable values
-import { connect, logLine, logEntries, errorLine, ruleVariables, lastRunLines } from './lib.mjs';
+import { connect, writingRules, logLine, logEntries, errorLine, ruleVariables, lastRunLines } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : d; };
@@ -39,8 +39,7 @@ for (const e of log.slice(-logN)) console.log(`  ${logLine(e, idx)}`);
 if (!log.length) console.log('  (empty)');
 
 // ---------- rules that write the device ----------
-const aff = (await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id }))?.Actions || {};
-const writers = Object.values(aff).map((a) => ({ id: a.TriggerId, status: a.Status ?? 'NoInfo' })).sort((a, b) => a.id - b.id);
+const writers = writingRules(await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id })).sort((a, b) => a.id - b.id);
 console.log(`\nRULES WRITING THIS DEVICE (${writers.length}, live status)`);
 const STATUS_HINT = {
   LimitedByCondition: 'blocked by its limiting condition right now',
@@ -53,7 +52,7 @@ const STATUS_HINT = {
 for (const w of writers) {
   const r = idx.ruleById.get(w.id);
   const err = th.conf.SmartRuleErrorStatuses?.[w.id];
-  const prio = r?.Priorities?.[id];
+  const prio = r && idx.outputs(r).get(id);
   console.log(`\n  #${w.id} ${r?.Name ?? '(not in configuration)'}  =>  ${w.status}${STATUS_HINT[w.status] ? `: ${STATUS_HINT[w.status]}` : ''}${prio != null ? `  [priority ${prio}]` : ''}${err ? `  [error status ${err}]` : ''}`);
   if (!r) continue;
   if (!brief) for (const l of idx.describeRule(r).split('\n').slice(1)) console.log(`    ${l}`);
@@ -73,7 +72,7 @@ for (const w of writers) {
 }
 
 // ---------- rules that read the device ----------
-const readers = (idx.byDevice.get(id) || []).filter((x) => x.role !== 'output' && !aff[x.rule.Id]).sort((a, b) => a.rule.Id - b.rule.Id);
+const readers = (idx.byDevice.get(id) || []).filter((x) => x.role !== 'output' && !writers.some((w) => w.id === x.rule.Id)).sort((a, b) => a.rule.Id - b.rule.Id);
 if (readers.length) {
   console.log(`\nRULES READING THIS DEVICE (${readers.length})`);
   for (const x of readers) console.log(`  ${x.role.padEnd(9)} #${x.rule.Id} ${x.rule.Name}${x.rule.IsEnabled ? '' : '  (disabled)'}`);

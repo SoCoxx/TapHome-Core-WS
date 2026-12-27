@@ -6,7 +6,7 @@
 //
 // Usage: node rule.mjs <rule id | name words> [--definition]
 //   --definition   only the stored definition as JSON, without the fields the Core derives (see change.mjs)
-import { J, connect, connIds, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
+import { J, connect, connIds, writingRules, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
 
 const args = process.argv.slice(2), definition = args.includes('--definition');
 const query = args.filter((a) => a !== '--definition').join(' ');
@@ -31,15 +31,15 @@ for (const [k, v] of Object.entries(ruleTexts(r))) {
 }
 
 // live status, per device it writes
-const outputs = Object.keys(r.Priorities || {}).map(Number);
+const outputs = [...idx.outputs(r).keys()];
 if (outputs.length) {
   console.log('\nSTATUS (live, per device it writes)');
   for (const id of outputs) {
-    const aff = (await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id }))?.Actions || {};
-    const mine = aff[r.Id];
-    const others = Object.values(aff).filter((a) => a.TriggerId !== r.Id).map((a) => `#${a.TriggerId} ${a.Status ?? 'NoInfo'}`);
+    const aff = writingRules(await th.ask({ $type: 'MessageGetAffectingObjectsInfoRequest', DeviceId: id }));
+    const mine = aff.find((a) => a.id === r.Id);
+    const others = aff.filter((a) => a.id !== r.Id).map((a) => `#${a.id} ${a.status}`);
     const d = idx.devById.get(id);
-    console.log(`  ${idx.devName(id)}: ${mine?.Status ?? 'NoInfo'}  [priority ${r.Priorities[id]}]  now ${d ? idx.valuesLine(d) || '-' : '?'}`);
+    console.log(`  ${idx.devName(id)}: ${mine?.status ?? 'NoInfo'}  [priority ${idx.outputs(r).get(id)}]  now ${d ? idx.valuesLine(d) || '-' : '?'}`);
     if (others.length) console.log(`    other rules on it: ${others.join(', ')}`);
   }
 }

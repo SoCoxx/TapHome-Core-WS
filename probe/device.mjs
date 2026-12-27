@@ -7,7 +7,7 @@
 //
 // Usage: node device.mjs <device id | name words> [--no-runs]
 //   --no-runs   leave out the scripts' last runs
-import { connect, errorLine, lastRunLines, ago, thDate } from './lib.mjs';
+import { connect, errorLine, lastRunLines, multiValueStates, ago, thDate } from './lib.mjs';
 import { moduleHealth } from './modbus-health.mjs';
 
 const args = process.argv.slice(2), runs = !args.includes('--no-runs');
@@ -21,7 +21,7 @@ try { d = idx.resolveDevice(query); } catch (e) { console.error(e.message); th.c
 const props = d.DeviceProperties || {};
 const isScript = (k, v) => /Script|Formulas/.test(k) || /^(Read|Write)[A-Z]\w*$/.test(k);
 const SECRET = /pass(word|phrase)?$|pwd|token|secret|api_?key|^user(name)?$|login$/i;
-const NOISE = /^(ZoneId|CategoryId|HardwareParentId|IconId|IsIgnored|DeviceType|Value\d+(Index|Name|IconId)|O(n|ff)StateIconId)$/; // shown elsewhere, or only for the app's looks
+const NOISE = /^(ZoneId|CategoryId|HardwareParentId|IconId|IsIgnored|DeviceType|Value\d+(Index|Name|IconId)|ValueDescriptionsSerialized|O(n|ff)State(IconId|SerializedIcon)|SerializedIcon|ID|Name|Model|SerialNumber|PropertiesVersion)$/; // shown elsewhere, or only for the app's looks
 const block = (text, pad = '    | ') => text.split(/\r?\n/).map((l) => `${pad}${l}`).join('\n');
 const parse = (v) => { try { const x = JSON.parse(v); return x && typeof x === 'object' ? x : null; } catch { return null; } };
 
@@ -37,12 +37,13 @@ const errs = (await th.ask({ $type: 'MessageGetDeviceErrorsRequest', DeviceId: d
 for (const e of errs) console.log(`  error: ${errorLine(e, 'Device', idx)}`);
 const M = d.ManualChangeTimeout; // see rule-types.md
 if (M !== undefined) console.log(`  manual changes: ${M === 0 ? 'not allowed (0), a rule puts its value back at once' : M === -2 ? 'until the next automatic change (-2)' : `ManualChangeTimeout ${M}`}`);
+if (d.ManualOverride) console.log(`  manual changes: ${d.ManualOverride.mode}${d.ManualOverride.seconds ? ` ${d.ManualOverride.seconds} s` : ''}`); // protocol 90 and up
 
 // ---------- settings ----------
-const states = Object.keys(props).map((k) => /^Value(\d+)Name$/.exec(k)?.[1]).filter((n) => n && props[`Value${n}Name`]);
+const states = multiValueStates(d);
 const plain = Object.entries(props).filter(([k, v]) => v != null && v !== '' && !NOISE.test(k) && !isScript(k, v));
 console.log('\nSETTINGS');
-if (states.length) console.log(`  states: ${states.map((n) => `${n}=${idx.show(props[`Value${n}Name`])}${Number(props[`Value${n}Index`]) >= 64 ? ' (hidden)' : ''}`).join(', ')}`);
+if (states.length) console.log(`  states: ${states.map((s) => `${s.value}=${idx.show(s.name)}${s.hidden ? ' (hidden)' : ''}`).join(', ')}`);
 for (const [k, v] of plain) {
   const o = parse(v);
   if (o && !Object.keys(o).length) continue;

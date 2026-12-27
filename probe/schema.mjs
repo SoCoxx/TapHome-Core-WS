@@ -43,8 +43,9 @@ function walk(dir, out = []) {
 }
 
 // App 2026.1 types that are the same on the wire as a type the decoder already knows:
-// ListDictionary<K,V> is TapHome's own IDictionary (a map), ArraySegment<byte> is bytes.
-const wireType = (t) => t.replace(/\bListDictionary</g, 'Dictionary<').replace(/\bArraySegment<byte>/g, 'byte[]');
+// ListDictionary<K,V> is TapHome's own IDictionary (a map), ArraySegment<byte> is bytes, DeviceValueTypeHashSet is a set.
+// A nullable list or map (List<int>?) is a plain one: a missing field already means null.
+const wireType = (t) => t.replace(/([>\]])\?/g, '$1').replace(/\bListDictionary</g, 'Dictionary<').replace(/\bArraySegment<byte>/g, 'byte[]').replace(/\bDeviceValueTypeHashSet\b/g, 'HashSet<DeviceValueType>');
 
 export function buildSchema(srcDir) {
   const classes = {}; // name -> { fields: {n: {name, type, fmt}}, includes: {tag: className}, base }
@@ -78,12 +79,15 @@ export function buildSchema(srcDir) {
           enumNext = v + 1;
         }
       }
+      // [ProtoBuffer(5, ProtoBufferOperation.Write)] on a method: the class writes field 5 itself, as raw bytes
+      const pb = /\[ProtoBuffer\((\d+),/.exec(line);
+      if (pb && stack.length) classes[stack[stack.length - 1].name].fields[pb[1]] = { name: 'Bytes', type: 'byte[]', fmt: null, packed: false };
       const pm = /\[ProtoMember\((\d+)([^\]]*)\)\]/.exec(line);
       if (pm) {
         const fmt = /DataFormat\.(\w+)/.exec(pm[2])?.[1] || null;
         pendingMember = { n: +pm[1], fmt, packed: /IsPacked\s*=\s*true/.test(pm[2]) };
       } else if (pendingMember) {
-        const prop = /^(?:public|internal|private|protected)\s+(?:virtual\s+|override\s+|new\s+|required\s+)*([\w.<>,\[\]?\s]+?)\s+(\w+)\s*(?:\{|;|=(?!=)|$)/.exec(line); // `{` may be on the next line; `==` is an operator
+        const prop = /^(?:public|internal|private|protected)\s+(?:virtual\s+|override\s+|new\s+|required\s+|readonly\s+)*([\w.<>,\[\]?\s]+?)\s+(\w+)\s*(?:\{|;|=(?!=)|$)/.exec(line); // `{` may be on the next line; `==` is an operator
         if (prop && stack.length) {
           classes[stack[stack.length - 1].name].fields[pendingMember.n] = { name: prop[2], type: wireType(prop[1].replace(/\s+/g, '')), fmt: pendingMember.fmt, packed: pendingMember.packed };
           pendingMember = null;
@@ -141,7 +145,8 @@ function readFields(buf) {
 }
 
 const INT_TYPES = new Set(['int', 'long', 'short', 'sbyte', 'Int32', 'Int64', 'Int16']);
-const UINT_TYPES = new Set(['uint', 'ulong', 'ushort', 'byte', 'char', 'UInt32', 'UInt64', 'UInt16', 'Byte']);
+// DeviceValueType ([ProtoVarint(UInt32)], app 2026.1) is a struct around a uint: see valueTypeName in lib.mjs
+const UINT_TYPES = new Set(['uint', 'ulong', 'ushort', 'byte', 'char', 'UInt32', 'UInt64', 'UInt16', 'Byte', 'DeviceValueType']);
 const LIST_RE = /^(?:List|IList|ICollection|IEnumerable|IReadOnlyList|IReadOnlyCollection|HashSet|ISet|ConcurrentBag|Collection|ObservableCollection|SortedSet)<(.+)>$/;
 const MAP_RE = /^(?:Dictionary|IDictionary|ConcurrentDictionary|SortedDictionary|IReadOnlyDictionary|SortedList)<(.+)>$/;
 
@@ -351,7 +356,9 @@ export function makeDecoder({ classes, enums }) {
         const [kt, vt] = splitGeneric(map);
         const entry = readFields(x.v);
         const kf = entry.find((e) => e.f === 1), vf = entry.find((e) => e.f === 2);
-        const k = kf ? value(kt, null, kf) : (enums[kt] ? enums[kt][0] ?? 0 : 0);
+        const setKey = LIST_RE.exec(kt)?.[1]; // a set as the key (LightDevice.SupportedCommandTypes): repeated field 1 -> "48,49"
+        const k = setKey ? entry.filter((e) => e.f === 1).map((e) => value(setKey, null, e)).join(',')
+          : kf ? value(kt, null, kf) : (enums[kt] ? enums[kt][0] ?? 0 : 0);
         const vv = mapValue(vt, entry, vf);
         putMap((obj[fd.name] ||= {}), k, vv);
       } else if (list) {
@@ -371,7 +378,9 @@ export function makeDecoder({ classes, enums }) {
     }
     return obj;
   }
-  return { message, errors };
+  // an array sent as a message of its own: every item in field 1
+  const list = (buf, cls) => readFields(buf).filter((x) => x.f === 1).map((x) => message(x.v, cls));
+  return { message, list, errors };
 }
 
 function packedVarints(buf) {
@@ -489,7 +498,8 @@ export function makeEncoder({ classes, enums }, { strict = false } = {}) {
     const et = vt.endsWith('[]') && vt !== 'byte[]' ? vt.slice(0, -2) : LIST_RE.exec(vt)?.[1];
     const im = MAP_RE.exec(vt)?.[1];
     return orderedEntries(obj).map(([k, v]) => {
-      const parts = [value(1, kt, null, mapKey(kt, k))];
+      const setKey = LIST_RE.exec(kt)?.[1];
+      const parts = setKey ? String(k).split(',').filter(Boolean).map((e) => value(1, setKey, null, mapKey(setKey, e))) : [value(1, kt, null, mapKey(kt, k))];
       if (v != null) {
         if (im) parts.push(...mapEntries(2, im, v)); // map-valued map: inner entries are repeated field 2
         else if (et) parts.push(...v.map((e) => value(2, et, null, e)));

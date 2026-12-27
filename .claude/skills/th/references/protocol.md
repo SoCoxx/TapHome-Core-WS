@@ -9,7 +9,8 @@
 ## Message framing
 
 - **One binary message is one protobuf-net `MessageBase`.** The subtype is nested under its `ProtoInclude` tag and written **before** `RequestsId` (field 1). Examples:
-  - 101 `MessageDeviceAction`
+  - 99 `MessageCompressed` (protocol 90 and up, see `new-core.md`)
+  - 101 `MessageDeviceAction` (up to protocol 89)
   - 102 `MessageGenericResponse`
   - 107 value broadcast
   - 108 login
@@ -17,6 +18,7 @@
   - 299 update rules
   - 300 rules-updated broadcast
   - 383 `MessageContainer`
+  - 502 `MessageExecuteActions`, 504 value broadcast (protocol 90 and up)
 - **Tag map:** `loadSchema().tagMap` (from `schema/taphome-schema.json`) maps each tag to its class name and `MessageType` (Request 1, Response 2, Broadcast 3, Acknowledgement 5, Container 6). `P.wrap(tag, body, rid)` and `P.unwrap(raw, tagMap)` are in `proto.mjs`.
 - **Containers:** `MessageContainer` (383, field 1 = repeated serialized `MessageBase`) carries most broadcasts. Unwrap it and look inside. Ack the container, not its children.
 - **Replies:** a reply carries the request's `RequestsId` and has type Response. Every write is also followed by an unrequested `MessageGetAffectingTriggersInfoResponse`; ignore it.
@@ -25,7 +27,7 @@
 ## Login and reconnect
 
 1. `/Identify` returns the location (one frame, `LocationInfo`).
-2. A throwaway `/Core` socket sends `MessageLoginRequest` (`RequestsId` 0, `ClientProtocolVersion` 89) and gets back a `SessionId`.
+2. A throwaway `/Core` socket sends `MessageLoginRequest` (`RequestsId` 0, `ClientProtocolVersion` 104) and gets back a `SessionId`.
 3. A new `/Core` socket sends `MessageReconnectRequest`. A fresh client gets result 4 plus the Core's `DbHash`. Repeating the request with that `DbHash` gives result 1 and the **full configuration**, several hundred kB.
 
 **Auth:**

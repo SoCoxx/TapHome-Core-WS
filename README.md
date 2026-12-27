@@ -46,14 +46,14 @@ The protocol schema (message classes, field numbers, enums) ships with the repos
    node probe/export.mjs    # -> out/config/, readable files
    ```
 
-**Which Core the client was tested with.** TapHome changes the protocol from time to time, so `schema/tested.json` records the Core the tools were last tested against: its version string, protocol version and smart rule formats (`TriggerVersions`). It also records the app version and protocol version this client sends. Every session compares the Core's reconnect reply with it:
+**Which Core the client was tested with.** TapHome changes the protocol from time to time, so `schema/tested.json` records the Core the tools were last tested against: its version string, protocol version and smart rule formats (`TriggerVersions`). It also records the app version and protocol version this client sends, and under `olderCores` the last tested Core of each older protocol that still works (now 2025.2, protocol 89). Every session compares the Core's reconnect reply with it:
 - **Same Core:** nothing is printed.
 - **Different Core:** every tool prints a `[version] UNTESTED Core: …` warning that lists the differences. Reads go on. Write tools (`control`, `rule-edit`, `rules-write`, `rules-full`, `devices-write`, `media put/delete`, `ask --write`) refuse to send and exit with code 3. `UNTESTED_OK=1` sends anyway.
 - **Core rejects the client** (`AppTooOld`): the tools say so. The schema has to be regenerated (below).
 
 `node probe/version.mjs` shows the comparison and checks that the schema still fits the live Core: the whole reconnect reply and every smart rule must decode with no unknown fields and re-encode to the same bytes. Exit code 0 means the tested Core, 1 means untested but the schema fits, and 2 means the schema does not fit. After a Core update:
 1. Run `node probe/version.mjs`. If the schema fits, run `node probe/version.mjs accept`. It records the live Core in `schema/tested.json`, and writes are allowed again. Commit the file. Then try the kinds of writes you use on `TEST …` devices and rules: `accept` verifies reads only.
-2. `accept` refuses when the schema doesn't fit, or when the Core reports a different protocol version than the client sends. Regenerate the schema then (below), set `client.protocolVersion` and `client.softwareVersion` in `schema/tested.json` to the new app's values, and run `accept` again.
+2. `accept` refuses when the schema doesn't fit, or when the Core reports a protocol version that is neither the one the client sends nor one in `olderCores`. Regenerate the schema then (below), set `client.protocolVersion` and `client.softwareVersion` in `schema/tested.json` to the new app's values, and run `accept` again.
 
 **When TapHome updates the protocol** (a new Core and app version that the committed schema doesn't decode), regenerate the schema from the new app:
 1. Decompile the model assembly. With `-p`, ILSpy writes one folder per namespace, which is the layout `build-schema.mjs` expects:
@@ -143,7 +143,7 @@ Environment variables:
 - `CORE_IP` overrides `host`.
 - `FRAMES=1` logs every WebSocket frame.
 - `NO_SESSION=1` ignores the stored session and logs in.
-- `DRY=1` (`ask`, `control`) prints the encoded frame without connecting.
+- `DRY=1` prints the encoded frame and sends nothing (`ask` doesn't even connect, `control` connects to read the device).
 - `OFFLINE=1` (`find`) searches `out/reconnect.json` instead of connecting; values are as old as the last dump.
 - `UNTESTED_OK=1` lets the write tools send to a Core that differs from `schema/tested.json`.
 
@@ -168,7 +168,7 @@ Don't experiment with:
 
 ## Status
 
-Tested with Core `2025.2.32433` (protocol 89). `schema/tested.json` holds the exact versions, and `node probe/version.mjs` compares them with your Core:
+Tested with Core `2026.1.42819` (protocol 104) and `2025.2.32433` (protocol 89). `schema/tested.json` holds the exact versions, and `node probe/version.mjs` compares them with your Core:
 
 | Step | Local user | Cloud account |
 |---|---|---|
@@ -186,13 +186,14 @@ Tested with Core `2025.2.32433` (protocol 89). `schema/tested.json` holds the ex
 - **Auth:** the secret is the local password. For a cloud account it is the per-location `authorizationToken` from `POST https://cloudapi.taphome.com/api/user/login2` (a lowercase Guid), taken from the `myLocations` entry whose `locationId` matches the one `/Identify` returns (an account can have several locations, and their `ipOnLocalNetwork` can be stale or shared). It is sent as `hex(SHA512(SHA512(secret + salt)))`; see [Setup](#setup) for the salt.
 - **Flow:**
   1. `/Identify` returns one frame, `LocationInfo`.
-  2. A throwaway `/Core` socket sends `MessageLoginRequest` (`RequestsId` 0, `IsLocalAccount`, `ServerClientDeviceId` 0, `ClientProtocolVersion` 89) and gets a `SessionId` back.
+  2. A throwaway `/Core` socket sends `MessageLoginRequest` (`RequestsId` 0, `IsLocalAccount`, `ServerClientDeviceId` 0, `ClientProtocolVersion` 104; a 2025.2 Core accepts that too) and gets a `SessionId` back.
   3. A new `/Core` socket sends `MessageReconnectRequest` (`RequestsId` 1). A fresh client gets result 4 plus the Core's `DbHash` (response field 37).
   4. Repeat the reconnect with that `DbHash` (request field 24) → result 1.
 - **Keepalive:** every 4 s, ack every received non-ack, non-stream message with `MessageReceiveAcknowledgement` (tag 100, repeated int64 `stamp = MessageType << 32 | RequestsId`). Send a WebSocket ping every 6 s.
 - `MessageContainer` (tag 383, field 1 = repeated serialized `MessageBase`) carries most broadcasts. Ack the container, not its children.
-- **Value change:** `MessageDeviceValueChangedBroadcast` (107) = `DeviceId`(1), `ValueTypeId`(2), `Value`(3, double).
-- **Control:** `MessageDeviceAction` (101) = `DeviceId`, `DeviceName`, `Action` key, typed `ProtoParameters`. See [Writing values](#writing-values-device-control).
+- **Value change:** `MessageDeviceValueChangedBroadcast` (107) = `DeviceId`(1), `ValueTypeId`(2), `Value`(3, double). From protocol 90: `MessageDeviceValuesChangedBroadcast` (504) with a list of typed values.
+- **From protocol 90** the Core compresses large messages (`MessageCompressed`, tag 99, Brotli) and sends the configuration in parts. The differences are in [new-core.md](.claude/skills/th/references/new-core.md); the sections below describe protocol 89 unless they say otherwise.
+- **Control:** `MessageDeviceAction` (101) = `DeviceId`, `DeviceName`, `Action` key, typed `ProtoParameters`; from protocol 90 `MessageExecuteActions` (502). See [Writing values](#writing-values-device-control).
 
 ## Gotcha: Node's built-in `WebSocket` does not work
 
@@ -235,7 +236,9 @@ Where things live:
 
 ## Writing values (device control)
 
-The app sends every control as `MessageDeviceAction` (MessageBase include 101, `MessageType.Request`):
+**Core 2026.1 (protocol 90 and up)** refuses `MessageDeviceAction` as obsolete and takes `MessageExecuteActions` (502) with action models like those of smart rules; see [new-core.md](.claude/skills/th/references/new-core.md#control). `probe/action.mjs` builds the right one, and `control.mjs` takes the same arguments for both.
+
+Up to protocol 89 the app sends every control as `MessageDeviceAction` (MessageBase include 101, `MessageType.Request`):
 
 | Field | Content |
 |---|---|
@@ -277,7 +280,7 @@ node probe/control.mjs <deviceId> set VariableState=1      # REST-style: by Valu
 node probe/control.mjs <deviceId> switch true               # raw action key + typed parameters
 node probe/control.mjs <deviceId> push-button long
 node probe/control.mjs <deviceId> blind-force-down-for-time uint16:1000 false   # force a parameter type
-DRY=1 node probe/control.mjs <deviceId> set 48=1            # print the frame only
+DRY=1 node probe/control.mjs <deviceId> set 48=1            # print the request, send nothing
 ```
 
 Tested on a virtual variable with no smart rules (its current value written back) and on a TapHome Bus light (switched off and on again). Each time the Core answered Handled after about 250 ms, and the value broadcast followed about 50 ms later.
@@ -301,7 +304,7 @@ Tested on a virtual variable with no smart rules (its current value written back
 | 12 `TriggerParameters` | type-specific parameters (`PushButtonTriggerParameters`, …) |
 | 13 `TriggerInputs` | devices whose value change wakes the rule (`{ValueLogType: [deviceIds]}`) |
 | 14 `LimitingConditionInputs` | devices the condition reads |
-| 15 `Priorities` | `{outputDeviceId: priority}`: the devices the rule writes to |
+| 15 `Priorities` | `{outputDeviceId: priority}`: the devices the rule writes to. From protocol 90 kept with the devices instead |
 
 **Limiting condition.** Any rule type can have one. The rule acts only while the condition holds. `LimitingConditionTypeId` (0 = none) picks one of four parameter classes:
 
@@ -349,7 +352,7 @@ Rule types seen so far, with their main parameters:
 Source: `ClientCommunicationManager.UpdateSmartRules` and `SmartRuleCommunicationHelper` in the client.
 
 ```
-node probe/rules-write.mjs create <buttonId> "TEST …"   # a disabled PushButton rule with no actions
+node probe/rules-write.mjs create <buttonId> "TEST …"   # a disabled rule for a press of the button, with no actions
 node probe/rules-write.mjs rename <ruleId> "TEST …"
 node probe/rules-write.mjs delete <ruleId>
 ```
@@ -370,7 +373,7 @@ For a program that shows a change to the user before it happens, as TapHome-MCP 
 node probe/change.mjs plan request.json > plan.json    # sends nothing
 node probe/change.mjs apply plan.json                  # only after the user approved the plan
 ```
-`plan` parses the rule's script and formulas with `probe/script-parser.mjs`, with the variables the rule defines, and refuses one that the Core couldn't read. `apply` refuses when the rule changed on the Core in the meantime. The Core stores a script that doesn't parse, too, and reports it about a second later (`TriggerErrorCode` 201 `FormulaParseException`); if that still happens, `apply` puts the previous version back, or deletes the new rule. Tested live on 2026-12-26 on TEST devices and an Equation rule: create, edit, delete, undo of each, an outdated plan, and a broken formula in a new and in an existing rule.
+`plan` parses the rule's script and formulas with `probe/script-parser.mjs`, with the variables the rule defines, and refuses one that the Core couldn't read. `apply` refuses when the rule changed on the Core in the meantime. The Core stores a script that doesn't parse, too, and reports it about a second later (`TriggerErrorCode` 201 `FormulaParseException`); if that still happens, `apply` puts the previous version back, or deletes the new rule. Core 2026.1 reports it only when the rule runs, which for a script with one-time writes is its next trigger, so there the check in `plan` is what counts. Tested live on 2026-12-26 on TEST devices and an Equation rule: create, edit, delete, undo of each, an outdated plan, and a broken formula in a new and in an existing rule. Repeated on 2026-12-27 on Core 2026.1 with GenericIfttt and Script rules.
 
 ### Full rule editing (`probe/rule-edit.mjs`)
 
@@ -521,7 +524,7 @@ node probe/devices-write.mjs delete <id>
 ```
 
 Messages:
-- `MessageAddDeviceRequest {DeviceName, Interface, Model, DeviceTypeId}` → `MessageAddDeviceResponse {Ccus, AddedDevice}` plus a `MessageDeviceListUpdatedBroadcast`.
+- `MessageAddDeviceRequest {DeviceName, Interface, Model, DeviceTypeId}` → `MessageAddDeviceResponse {Ccus, AddedDevice}` (from protocol 90 only `AddedDeviceId`) plus a `MessageDeviceListUpdatedBroadcast`.
 - `MessageUpdateDeviceNameRequest {DeviceId, Name}` → ErrorCode 1 plus a `MessageDeviceUpdatedBroadcast`.
 - `MessageDeleteDeviceRequest {DeviceId, ForceDelete: true}` → ErrorCode 1 plus a `MessageDeviceListUpdatedBroadcast`. Without `ForceDelete`, a device still in use gives ErrorCode 3.
 

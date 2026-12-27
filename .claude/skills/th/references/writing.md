@@ -4,7 +4,7 @@ Each section below was tested live on throwaway `TEST …` objects and reverted 
 
 ## Device control (`control.mjs`)
 
-The request is `MessageDeviceAction` (101) `{DeviceId, DeviceName, Action, ProtoParameters}`. The reply is `MessageGenericResponse` with `flags=1` (Handled), followed by value broadcasts. A failure is flags 0 with `ErrorCode` 3 and an `ErrorMessage`.
+From protocol 90 the request is `MessageExecuteActions`, see `new-core.md`; `control.mjs` takes the same arguments. The rest of this section describes protocol 89, where the request is `MessageDeviceAction` (101) `{DeviceId, DeviceName, Action, ProtoParameters}`. The reply is `MessageGenericResponse` with `flags=1` (Handled), followed by value broadcasts. A failure is flags 0 with `ErrorCode` 3 and an `ErrorMessage`.
 
 | ValueLogType | Action key | Parameter |
 |---|---|---|
@@ -24,7 +24,7 @@ The request is `MessageDeviceAction` (101) `{DeviceId, DeviceName, Action, Proto
 node probe/control.mjs <id> set SwitchState=0     # maps ValueLogType -> action key, like the app
 node probe/control.mjs <button> push-button long
 node probe/control.mjs <module> module-led-start  # bus module identification (LED blinks); module-led-stop
-DRY=1 node probe/control.mjs <id> set 48=1        # print the frame only
+DRY=1 node probe/control.mjs <id> set 48=1        # print the request, send nothing
 ```
 
 `MessageTapHomeApiSetDeviceValueRequest` is rejected from an app session ("Unknown device action"); don't use it.
@@ -230,7 +230,7 @@ Cards, readers, links and the rest of access control: `access-control.md`.
 The Core and the app use the same engine (`TapHome.Core.Lib.Formulas` in `TapHome.Core.Lib.Common`), each in its own version: the engine of a newer app also accepts what an older Core can't read. `script-check.mjs` follows the Core's protocol version. From the Core's source:
 - **`SLEEP(ms)`** is allowed only in interface scripts: Modbus and Packet Parser read, write, listener, initialize and service scripts. In smart rule scripts and in Equation and Formula rules it is a parse error ("SLEEP function not allowed in this context"). A formula limiting condition doesn't refuse it, but a wait has no place there. Check rule scripts with `script-check.mjs --rule`. The wait must be 0–10000 ms, otherwise it is a runtime error.
 - **A `WHILE` loop stops with an error after 1 000 000 iterations.** Reading a script has no such limit: `END;` inside a loop keeps the 2025.2 engine busy forever, see the pitfalls in reading.md.
-- **Names in rule scripts:** a Script rule knows `TriggerVariable` and the abbreviations in `ReadOnlyVariables` and `ReadWriteVariables`; Equation and Formula rules know their input variables and `LastState`; a condition's formula knows only its `InputVariables`. Any other name is a parse error.
+- **Names in rule scripts:** a Script rule knows `TriggerVariable` (not on Core 2026.1) and the abbreviations in `ReadOnlyVariables` and `ReadWriteVariables`; Equation and Formula rules know their input variables and `LastState`; a condition's formula knows only its `InputVariables`. Any other name is a parse error.
 - **The Core accepts a script it can't parse.** The error shows up only when the Core builds the script, as a device error: 600 `FormulaParseError`, 601 `FormulaLiteralWrongArgument` or 602 `FormulaRuntimeException` (see `device-errors.md`). A rule script's error is listed with `MessageGetTriggerErrorsRequest` instead.
 - **`ADDERROR`, `ADDWARNING` and `ADDINFO`** (`ADDERROR(text)` or `ADDERROR(code, text)`) work only in interface scripts. A read script returns its value (`RETURN(25);` or the last expression); assigning the device's own variable (`Te := 25;`) is the runtime error 602 "Can not directly set value to device variable". `ADDERROR("…"); RETURN(25);` gave a value of 25 with a `Custom` (-1) error (tested 2026-12-21 on a TEST Packet Parser temperature sensor). They raise `Custom` (-1) device errors with the script's text, and the app shows `code` as the error's user error code. In rule scripts they are a parse error ("ADDERROR function not supported here"), which `--rule` catches too.
 

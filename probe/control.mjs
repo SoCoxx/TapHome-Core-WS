@@ -1,19 +1,23 @@
-// Sends one device command the way the TapHome app does (MessageDeviceAction, tag 101) and reports the
-// Core's reply plus the value broadcasts that follow for that device.
+// Sends one device command the way the TapHome app does (MessageDeviceAction up to protocol 89, MessageExecuteActions
+// since then, see action.mjs) and reports the Core's reply plus the value broadcasts that follow for that device.
 //
 // Usage: node control.mjs <deviceId> <action> [param ...]
 //   action  set  -> see below (values by ValueLogType, like the REST API)
 //   action  switch | dim-level | slide-level | blind-level | blind-slope | temperature | multi-value-switch |
 //           variable-set-value | push-button | push-button-held | cct | hue-brightness | alarm | ...
+//           With protocol 90 and up these keys are translated, and its own commands work too: Toggle, On, Off, NextValue,
+//           PreviousValue, AddValue 0.1, SubtractValue 0.1, Stop, ForceUpForTime 1000 false, …
 //   param   typed like ProtoParameterBase: true/false -> Bool, a number -> Double (what the app sends for
 //           levels, set points, multi-value states and variables), normal|long|double|tripple -> ClickKind.
 //           Force a type with a prefix: int:3  long:3  uint16:1000  float:1.5  double:1.5  str:abc  bool:true  click:long
-// env: MODE=cloud (TapHome account from config.json), CORE_IP (overrides config.json host), DRY=1 (print the frame, do not connect), WATCH=<seconds after reply, default 4>
+// env: MODE=cloud (TapHome account from config.json), CORE_IP (overrides config.json host), DRY=1 (print the request, do not send it), WATCH=<seconds after reply, default 4>
 import { join } from 'node:path';
 import * as P from './proto.mjs';
-import { loadSchema, makeDecoder } from './schema.mjs';
+import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
+import { changedValues, expandConf } from './light.mjs';
 import { loadConfig } from './config.mjs';
+import { COMMAND_OF, TYPE_OF, commandRequest, isNewCore, valueRequest } from './action.mjs';
 
 const cfg = loadConfig();
 const [, , devArg, action, ...rawParams] = process.argv;
@@ -57,42 +61,55 @@ const BY_TYPE = {
   CorrelatedColorTemperature: ['cct', (v) => `double:${v}`], HueBrightness: ['hue-brightness', (v) => `double:${v}`],
   AlarmMode: ['alarm', (v) => `alarm:${v}`],
 };
-let sendAction = action, sendParams = rawParams;
+let sendAction = action, sendParams = rawParams, setType;
 if (action === 'set') {
   if (rawParams.length !== 1) throw new Error('set takes exactly one ValueLogType=value');
   const [k, v] = rawParams[0].split('=');
-  const name = /^\d+$/.test(k) ? VLT_NAME[k] : VLT_NAME[VLT[k.toLowerCase()]];
-  const map = BY_TYPE[name];
-  if (!map || v == null || isNaN(Number(v))) throw new Error(`cannot set "${rawParams[0]}" (supported: ${Object.keys(BY_TYPE).join(', ')})`);
+  const name = /^\d+$/.test(k) ? VLT_NAME[k] ?? schemaForEnums.enums.PrimaryValueType?.[k] : VLT_NAME[VLT[k.toLowerCase()]] ?? Object.values(schemaForEnums.enums.PrimaryValueType || {}).find((n) => n.toLowerCase() === k.toLowerCase());
+  if (!name || v == null || v === '' || isNaN(Number(v))) throw new Error(`cannot set "${rawParams[0]}"`);
+  setType = [name, Number(v)];
+  const map = BY_TYPE[name] ?? (/SwitchState$|WhenOn$|SetPoint$/.test(name) ? [name, () => v] : null); // the names of a newer Core
+  if (!map) throw new Error(`cannot set "${rawParams[0]}" (supported: ${Object.keys(BY_TYPE).join(', ')})`);
   sendAction = map[0]; sendParams = [map[1](Number(v))];
 }
 // the app sends ClickKind for push-button even when given a number
-const params = sendParams.map((s) => (sendAction === 'push-button' && /^\d$/.test(s) ? `click:${s}` : s)).map(param);
-
-const tagMap = loadSchema().tagMap;
-const body = (name) => Buffer.concat([
-  P.fVarint(1, deviceId), P.fString(2, name), P.fString(3, sendAction), ...params.map((p) => P.fBytes(4, p)),
+const oldBody = (name) => Buffer.concat([
+  P.fVarint(1, deviceId), P.fString(2, name), P.fString(3, sendAction),
+  ...sendParams.map((s) => (sendAction === 'push-button' && /^\d$/.test(s) ? `click:${s}` : s)).map(param).map((p) => P.fBytes(4, p)),
 ]);
-
-if (process.env.DRY) {
-  console.log(`${sendAction}(${sendParams.join(', ')})`, P.wrap(101, body(''), 2).toString('hex'));
-  process.exit(0);
+// the same for protocol 90 and up
+function newRequest(conf, d) {
+  if (setType) return valueRequest(conf, d, ...setType);
+  const plain = sendParams.map((s) => s.replace(/^\w+:/, ''));
+  if (TYPE_OF[sendAction]) {
+    const v = plain[0] ?? '', n = CLICK[v.toLowerCase()] ?? (/^(true|false)$/i.test(v) ? Number(/^true$/i.test(v)) : v === '' ? NaN : Number(v));
+    if (isNaN(n)) throw new Error(`${sendAction} needs a value`);
+    return valueRequest(conf, d, TYPE_OF[sendAction], n);
+  }
+  const command = COMMAND_OF[sendAction] ?? sendAction;
+  if (!Object.values(schemaForEnums.enums.DeviceActionType || {}).includes(command)) throw new Error(`this Core has no action "${sendAction}"`);
+  return commandRequest(d, command, plain);
 }
 
-const dec = makeDecoder(schemaForEnums);
+const tagMap = loadSchema().tagMap;
+const dec = makeDecoder(schemaForEnums), enc = makeEncoder(schemaForEnums, { strict: true });
 const s = await openSession({ ...cfg.session(), tagMap });
-const devices = dec.message(s.reconnectRaw, 'MessageBase').Devices || [];
+const conf = expandConf(dec.message(s.reconnectRaw, 'MessageBase'), dec), devices = conf.Devices || [];
 const dev = devices.find((d) => d.ID === deviceId);
 if (!dev) { console.error(`device ${deviceId} not found`); s.close(); process.exit(1); }
 const vals = (d) => Object.fromEntries(Object.entries(d.CurrentValues || {}).map(([k, v]) => [k, v && typeof v === 'object' ? ('Value' in v ? v.Value : 0) : v]));
 console.log(`[device] ${dev.ID} "${dev.Name}" ${dev.Model}  now ${JSON.stringify(vals(dev))}`);
 
-// ValueLogType names for the broadcast's ValueTypeId
-const vlt = schemaForEnums.enums.ValueLogType || {};
-
+let request;
+try { request = isNewCore(conf) ? newRequest(conf, dev) : null; if (!request) oldBody(dev.Name); } catch (e) { console.error(`[refused] ${e.message}`); s.close(); process.exit(1); }
+const frameOf = (rid) => (request ? enc.message({ ...request, RequestsId: rid }, 'MessageBase') : P.wrap(101, oldBody(dev.Name), rid));
+if (process.env.DRY) {
+  console.log(`[dry] ${sendAction}(${sendParams.join(', ')})`, JSON.stringify(dec.message(frameOf(2), 'MessageBase')), frameOf(2).toString('hex'));
+  s.close(); await new Promise((r) => setTimeout(r, 300)); process.exit(0);
+}
 s.requireTested(`${sendAction} on device ${dev.ID}`);
 const rid = s.newRequestId();
-const frame = P.wrap(101, body(dev.Name), rid);
+const frame = frameOf(rid);
 console.log(`[send] ${sendAction}(${sendParams.join(', ')}) RequestsId=${rid} ${frame.length} bytes`);
 s.conn.sendBinary(frame);
 
@@ -110,12 +127,8 @@ const handle = (raw) => {
       `${d.ErrorMessage ? ' error="' + d.ErrorMessage + '"' : ''}${d.ErrorCode ? ' code=' + d.ErrorCode : ''}`);
     return;
   }
-  if (m.tag === 107 && P.int32(P.get(m.body, 1)?.v) === deviceId) {
-    const vt = P.int32(P.get(m.body, 2)?.v);
-    const vf = P.get(m.body, 3);
-    const v = vf ? vf.v.readDoubleLE(0) : 0; // fixed64; omitted when 0
-    console.log(`[value] +${Date.now() - t0} ms ${vlt[vt] ?? vt} = ${v}`);
-  }
+  const c = changedValues(raw, dec);
+  if (c?.id === deviceId) for (const [name, v] of c.values) console.log(`[value] +${Date.now() - t0} ms ${name} = ${typeof v === 'object' ? JSON.stringify(v) : v}`);
 };
 while (Date.now() - t0 < 15000 && !(replyAt && Date.now() - replyAt > WATCH)) {
   let raw;

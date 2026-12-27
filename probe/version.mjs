@@ -25,7 +25,7 @@ console.log(`core      ${live.version}   ${same(live.version, tested.version)}`)
 console.log(`protocol  ${live.protocolVersion}   ${same(live.protocolVersion, tested.protocolVersion)}   (this client claims ${TESTED.client.protocolVersion}, app ${TESTED.client.softwareVersion})`);
 const rDiff = diffs.find((d) => d.startsWith('smart rule'));
 console.log(`rules     ${Object.keys(live.triggerVersions).length} smart rule types   ${rDiff ? rDiff.replace('smart rule formats ', 'CHANGED ') : 'same formats'}`);
-console.log(`tested on ${TESTED.testedOn}`);
+console.log(`tested on ${tested.testedOn ?? TESTED.testedOn}`);
 
 // schema fit: markers the decoder leaves for what it could not decode, then decode -> encode -> same bytes
 const MARKS = ['$unknown', '$unknownType', '$unknownClass', '$error', '$wireMismatch'];
@@ -38,8 +38,13 @@ function marks(o, path = '', out = []) {
 const fits = (buf, cls) => { try { return enc.message(dec.message(buf, cls), cls).equals(buf); } catch { return false; } };
 
 const conf = dec.message(raw, 'MessageBase');
+const PARTS = { SerializedLightDevices: 'LightDevice', SerializedDeviceValuesSnapshot: 'DeviceValuesSnapshot', SerializedDeviceValuesSnapshotDiff: 'DeviceValuesDiff', SerializedDeviceAffectingObjects: 'DeviceAffectingObjectBasicInfo' };
 const problems = marks(conf).map((m) => `decode: ${m}`);
 if (!fits(raw, 'MessageBase')) problems.push('reconnect reply does not re-encode to the same bytes');
+for (const [part, cls] of Object.entries(PARTS)) { // the parts a Core with protocol 90 and up sends
+  const bad = [conf[part] ?? []].flat().map((b) => Buffer.from(b, 'base64')).filter((b) => marks(dec.message(b, cls)).length || !fits(b, cls)).length;
+  if (bad) problems.push(`${part}: ${bad} do not decode/re-encode cleanly`);
+}
 const blobs = (conf.SmartRules || []).map((b) => Buffer.from(b, 'base64'));
 const badRules = blobs.filter((b) => marks(dec.message(b, 'TriggerModel')).length || !fits(b, 'TriggerModel')).map((b) => dec.message(b, 'TriggerModel').Id);
 if (badRules.length) problems.push(`smart rules that do not decode/re-encode cleanly: ${badRules.slice(0, 20).join(', ')}${badRules.length > 20 ? ' …' : ''}`);
@@ -51,7 +56,7 @@ if (cmd !== 'accept') {
 } else if (problems.length) {
   console.error('\n[refused] the schema does not fit this Core: regenerate it first (README: "When TapHome updates the protocol")');
   setTimeout(() => process.exit(2), 300);
-} else if (live.protocolVersion !== TESTED.client.protocolVersion) {
+} else if (live.protocolVersion !== TESTED.client.protocolVersion && live.protocolVersion !== tested.protocolVersion) {
   console.error(`\n[refused] the Core speaks protocol ${live.protocolVersion}, this client claims ${TESTED.client.protocolVersion}. Regenerate the schema from the `
     + 'matching app, set client.protocolVersion and client.softwareVersion in schema/tested.json, then accept again');
   setTimeout(() => process.exit(2), 300);
@@ -60,7 +65,10 @@ if (cmd !== 'accept') {
   setTimeout(() => process.exit(0), 300);
 } else {
   const today = new Date().toLocaleDateString('sv-SE');
-  writeFileSync(TESTED_FILE, `${JSON.stringify({ ...TESTED, core: live, testedOn: today }, null, 2)}\n`);
+  const older = (TESTED.olderCores || []).filter((c) => c.protocolVersion !== live.protocolVersion);
+  const isOld = live.protocolVersion < TESTED.core.protocolVersion;
+  if (isOld) older.push({ ...live, testedOn: today }); // one Core for each older protocol
+  writeFileSync(TESTED_FILE, `${JSON.stringify({ ...TESTED, ...(!isOld && { core: live, testedOn: today }), ...(older.length && { olderCores: older }) }, null, 2)}\n`);
   console.log(`\n[accept] schema/tested.json now records core "${live.version}" (tested ${today}). Commit it.`
     + '\n  Reads are verified. Writes are allowed again; try the kinds you use on TEST devices and rules first.');
   setTimeout(() => process.exit(0), 300);

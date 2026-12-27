@@ -22,7 +22,9 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as P from './proto.mjs';
 import { WIRE_ORDER } from './schema.mjs';
-import { connect, dec, enc, errorLine, makeRuleDescriber, ruleScriptOptions, ruleTexts, schema, J } from './lib.mjs';
+import { connect, dec, enc, errorLine, makeRuleDescriber, multiValueStates, ruleScriptOptions, ruleTexts, schema, J } from './lib.mjs';
+import { deviceValueType, valueRequest } from './action.mjs';
+import { changedValues } from './light.mjs';
 import { checkScript } from './script-parser.mjs';
 
 const hash = (b) => createHash('sha256').update(b).digest('hex');
@@ -30,38 +32,42 @@ class Refused extends Error {}
 const refuse = (m) => { throw new Refused(m); };
 
 // ---------- device control ----------
-// what may be set: the app's action key, the parameter it sends (see control.mjs), the allowed values. Arming the alarm
-// and forced or calibration moves of blinds are left out on purpose.
+// what may be set and to which values; action.mjs makes the request. Arming the alarm and forced or calibration moves of
+// blinds are left out on purpose.
 const oneOf = (...l) => [(v) => l.includes(v), `one of ${l.join(', ')}`];
 const LEVEL = [(v) => v >= 0 && v <= 1, 'from 0 to 1 (1 = 100 %)'], ANY = [() => true, ''];
-const num = (v) => ({ $type: 'ProtoParameterDouble', GenericValue: v });
 export const CONTROL = {
-  MultiValueSwitchState: ['multi-value-switch', num, ANY],
-  SwitchState: ['switch', (v) => ({ $type: 'ProtoParameterBool', GenericValue: !!v }), oneOf(0, 1)],
-  BlindsLevel: ['blind-level', num, LEVEL],
-  BlindsSlope: ['blind-slope', num, LEVEL],
-  SlideLevel: ['slide-level', num, LEVEL],
-  AnalogOutputValue: ['dim-level', num, LEVEL],
-  TemperatureSetPoint: ['temperature', num, ANY],
-  VariableState: ['variable-set-value', num, ANY],
-  ButtonPressed: ['push-button', (v) => ({ $type: 'ProtoParameterClickKind', GenericValue: schema.enums.ClickKind[v] }), oneOf(1, 2, 3, 4)],
-  HueBrightness: ['hue-brightness', num, LEVEL],
-  CorrelatedColorTemperature: ['cct', num, ANY],
+  MultiValueSwitchState: ANY,
+  SwitchState: oneOf(0, 1),
+  BlindsLevel: LEVEL,
+  BlindsSlope: LEVEL,
+  SlideLevel: LEVEL,
+  AnalogOutputValue: LEVEL,
+  TemperatureSetPoint: ANY,
+  VariableState: ANY,
+  ButtonPressed: oneOf(1, 2, 3, 4),
+  HueBrightness: LEVEL,
+  CorrelatedColorTemperature: ANY,
+  // the names of protocol 90 and up; SwitchState and TemperatureSetPoint work there as well
+  AnalogOutputValueSwitchState: oneOf(0, 1),
+  HueBrightnessSwitchState: oneOf(0, 1),
+  MultiValueSwitchStateSwitchState: oneOf(0, 1),
+  RealTemperatureSetPoint: ANY,
 };
 function planAction(idx, q) {
   const d = resolve(() => idx.resolveDevice(q.device));
-  const can = Object.keys(CONTROL).filter((t) => t in (d.CurrentValues || {}));
+  const can = Object.keys(CONTROL).filter((t) => deviceValueType(d, t) === t);
   if (!can.length) refuse(`"${idx.name(d)}" [${d.Model}] has no value that can be set`);
-  const type = q.value_type ?? (['MultiValueSwitchState', 'BlindsLevel'].find((t) => can.includes(t)) || (can.length === 1 ? can[0] : null));
+  const type = (q.value_type && (deviceValueType(d, q.value_type) ?? q.value_type)) ?? (['MultiValueSwitchState', 'BlindsLevel'].find((t) => can.includes(t)) || (can.length === 1 ? can[0] : null));
   if (!type) refuse(`"${idx.name(d)}" has several values that can be set, name one as value_type: ${can.join(', ')}`);
   if (!can.includes(type)) refuse(`"${idx.name(d)}" has no ${type}; it has ${can.join(', ')}`);
-  const [, , [ok, allowed]] = CONTROL[type];
+  const [ok, allowed] = CONTROL[type];
   if (!Number.isFinite(q.value) || !ok(q.value)) refuse(`${type} must be ${allowed || 'a number'}`);
   let label = '';
   if (type === 'MultiValueSwitchState') {
-    const p = d.DeviceProperties || {}, states = Object.keys(p).map((k) => /^Value(\d+)Name$/.exec(k)?.[1]).filter((n) => n && p[`Value${n}Name`]);
-    if (!states.includes(String(q.value))) refuse(`"${idx.name(d)}" has no state ${q.value}; its states: ${states.map((n) => `${n} = ${idx.show(p[`Value${n}Name`])}`).join(', ')}`);
-    label = idx.show(p[`Value${q.value}Name`]);
+    const states = multiValueStates(d), s = states.find((x) => x.value === q.value);
+    if (!s) refuse(`"${idx.name(d)}" has no state ${q.value}; its states: ${states.map((x) => `${x.value} = ${idx.show(x.name)}`).join(', ')}`);
+    label = idx.show(s.name);
   }
   if (type === 'ButtonPressed') label = schema.enums.ClickKind[q.value].replace('Tripple', 'Triple');
   return {
@@ -78,16 +84,14 @@ async function applyControl(th, plan) {
 async function applyAction(th, a) {
   const d = th.idx.devById.get(a.target.id);
   if (!d || th.idx.name(d) !== a.target.name) return { ok: false, error: 'the device was renamed or deleted in the meantime' };
-  const { type, to } = a.value, [Action, param] = CONTROL[type];
-  th.requireTested(`${Action} on device ${d.ID}`);
+  const { type, to } = a.value;
+  th.requireTested(`${type} on device ${d.ID}`);
   const values = {};
   const each = (raw) => {
-    const m = P.unwrap(raw, schema.tagMap);
-    if (m.tag !== 107 || P.int32(P.get(m.body, 1)?.v) !== d.ID) return;
-    const t = P.int32(P.get(m.body, 2)?.v);
-    values[schema.enums.ValueLogType?.[t] ?? t] = P.get(m.body, 3)?.v.readDoubleLE(0) ?? 0;
+    const c = changedValues(raw, dec);
+    if (c?.id === d.ID) Object.assign(values, Object.fromEntries(c.values));
   };
-  const r = await th.ask({ $type: 'MessageDeviceAction', DeviceId: d.ID, DeviceName: d.Name, Action, ProtoParameters: [param(to)] }, { each });
+  const r = await th.ask(valueRequest(th.conf, d, type, to), { each });
   if (!r) return { ok: false, error: 'the Core did not answer, the device may or may not have changed' };
   if (!((r.ResponseFlagsId ?? 0) & 1)) return { ok: false, error: `the Core refused it${r.ErrorMessage ? `: ${r.ErrorMessage}` : ''}` };
   await th.listen(1500, each); // the values that follow
@@ -289,13 +293,16 @@ async function applyRule(th, plan) {
     const error = await remove(th, id);
     return error ? { ok: false, error } : { ok: true, id };
   }
-  const before = base ? (await ruleErrors(th, id)).map((e) => e.ErrorCodeId ?? 0) : [];
+  const old = base ? await ruleErrors(th, id) : [], before = old.map((e) => e.ErrorCodeId ?? 0);
   const s = await store(th, Buffer.from(bytes, 'base64'), id);
   if (s.refused) return { ok: false, error: s.refused };
   if (!s.stored) return { ok: false, error: 'the Core did not confirm the rule within 15 seconds; look at it again before trying once more' };
   const newId = s.stored.r.Id;
   await th.listen(3000);
-  const errors = await ruleErrors(th, newId), lines = errors.map((e) => errorLine(e, 'Trigger', th.idx));
+  // An error stays listed until the rule runs well again, so one from before the change says nothing about the new version.
+  // Core 2026.1 runs a rule whose writes are one-time only at its next trigger: a broken script would show up only then.
+  const errors = (await ruleErrors(th, newId)).filter((e) => !old.some((o) => o.ErrorCodeId === e.ErrorCodeId && o.TapHomeTime === e.TapHomeTime));
+  const lines = errors.map((e) => errorLine(e, 'Trigger', th.idx));
   if (errors.some((e) => SCRIPT_ERRORS.includes(e.ErrorCodeId ?? 0)) && !before.some((c) => SCRIPT_ERRORS.includes(c))) {
     const back = previous ? await store(th, Buffer.from(previous, 'base64'), id) : { error: await remove(th, newId) };
     const failed = back.refused || back.error || (previous && !back.stored && 'no confirmation');
@@ -317,7 +324,7 @@ async function main() {
   const th = await connect({ offline: false });
   let out;
   try { out = run ? await run(th, q) : refuse(`unknown kind "${q.kind}"`); } catch (e) { if (!(e instanceof Refused)) throw e; out = { ok: false, error: e.message }; }
-  if (step === 'plan') { out.ok ??= true; if (th.versions.diffs.length && out.ok) out = { ok: false, error: `the Core has a version this client was not tested with (${th.versions.diffs.join('; ')}), so nothing is changed` }; }
+  if (step === 'plan') { out.ok ??= true; if (th.versions.diffs.length && out.ok && !process.env.UNTESTED_OK) out = { ok: false, error: `the Core has a version this client was not tested with (${th.versions.diffs.join('; ')}), so nothing is changed` }; }
   console.log(J(out, 1));
   th.close();
 }

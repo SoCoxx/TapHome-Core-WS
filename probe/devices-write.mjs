@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import * as P from './proto.mjs';
 import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
+import { expandConf } from './light.mjs';
 import { loadConfig } from './config.mjs';
 
 const cfg = loadConfig();
@@ -46,7 +47,7 @@ console.log(`[check] ${req.$type} ${frame0.length} bytes decodes exactly to ${J(
 if (process.env.DRY) { console.log('[dry] not sent'); process.exit(0); }
 
 const s = await openSession({ ...cfg.session(), tagMap, log: () => {} });
-const devices = dec.message(s.reconnectRaw, 'MessageBase').Devices || [];
+const devices = expandConf(dec.message(s.reconnectRaw, 'MessageBase'), dec).Devices || [];
 if (cmd !== 'add') {
   const d = devices.find((x) => x.ID === req.DeviceId);
   if (!d) { console.error(`device ${req.DeviceId} not found`); s.close(); process.exit(1); }
@@ -74,9 +75,10 @@ const show = (raw) => {
       console.log(`[reply] +${Date.now() - t0} ms ${m.name}: device ${a.ID} "${a.Name}" ${a.Model} (${a.Interface}) on CCU ${a.CcuId}`);
       console.log(`        properties ${J(a.DeviceProperties)}`);
       console.log(`        values ${J(a.CurrentValues)}`);
-    } else console.log(`[reply] +${Date.now() - t0} ms ${m.name} ErrorCode=${r.ErrorCode ?? 0} "${r.ErrorMessage ?? ''}"`);
+    } else if (r.AddedDeviceId) console.log(`[reply] +${Date.now() - t0} ms ${m.name}: device ${r.AddedDeviceId}`); // protocol 90 and newer
+    else console.log(`[reply] +${Date.now() - t0} ms ${m.name} ErrorCode=${r.ErrorCode ?? 0} "${r.ErrorMessage ?? ''}"`);
     replied = Date.now();
-  } else if (!/DeviceValueChanged|Ping|Pong|Acknowledg/.test(m.name)) {
+  } else if (!/DeviceValues?Changed|DeviceValuesSnapshotId|Ping|Pong|Acknowledg/.test(m.name)) {
     console.log(`[other] +${Date.now() - t0} ms ${m.name} ${J(dec.message(raw, 'MessageBase')).slice(0, 300)}`);
   }
 };

@@ -69,7 +69,7 @@ const show = (raw) => {
     } else console.log(`[reply] +${Date.now() - t0} ms ${m.name}\n${J(r, 1)}`);
     if (points) for (const p of points) console.log(`  ${p[0]}  ${p[1]}${p[2] ? `  (session ${p[2]})` : ''}`);
     replied = Date.now();
-  } else if (m.type !== P.TYPE.Broadcast || !/DeviceValueChanged|Ping/.test(m.name) || process.env.ALL) {
+  } else if (m.type !== P.TYPE.Broadcast || !/DeviceValues?Changed|DeviceValuesSnapshotId|Ping/.test(m.name) || process.env.ALL) {
     if (replied || m.requestsId === rid) console.log(`[other] +${Date.now() - t0} ms ${m.name} ${J(dec.message(raw, 'MessageBase')).slice(0, 600)}`);
   }
 };

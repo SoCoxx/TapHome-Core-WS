@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as P from './proto.mjs';
-import { loadSchema, makeDecoder } from './schema.mjs';
+import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
 
@@ -56,15 +56,16 @@ const currentRules = async () => {
 if (cmd === 'create') {
   const buttonId = Number(arg1);
   if (!buttonId || !arg2) throw new Error('create <buttonId> <name>');
-  // TriggerModel: 2 TriggerTypeId=27 (PushButtonTrigger), 3 Name, 4 Version=12 (TriggerVersions[27] from the Core),
-  // IsEnabled false (default -> omitted), 12 TriggerParameters = TriggerParametersBase{100: PushButtonTriggerParameters{1: PushButtonIds}}
-  // No actions, no Priorities/TriggerInputs (the Core derives them). Byte layout copied from existing rule #20.
-  const model = Buffer.concat([
-    P.fVarint(2, 27), P.fString(3, arg2), P.fVarint(4, 12),
-    P.fBytes(12, P.fBytes(100, P.fVarint(1, buttonId))),
-  ]);
+  // A press of the button, disabled (IsEnabled left out), no actions, no Priorities/TriggerInputs (the Core derives them).
+  // Up to protocol 89 a press has its own rule type 27; since then it is the general type 46 (IFTTT) with the button's click
+  // as the event, ValueCollection = a DataTypeCollection of the clicks, here [1 Normal].
+  const versions = dec.message((await open()).reconnectRaw, 'MessageBase').TriggerVersions || {};
+  const want = versions[27]
+    ? { TriggerTypeId: 27, Name: arg2, Version: versions[27], TriggerParameters: { $type: 'PushButtonSmartRuleParametersV12', PushButtonIds: [buttonId] } }
+    : { TriggerTypeId: 46, Name: arg2, Version: versions[46], TriggerParameters: { $type: 'GenericIftttSmartRuleParameters', DeviceIds: [buttonId], Triggers: [{ Parameters: { UniversalTriggerType: 'DeviceValue',
+      DeviceTrigger: { ValueType: 52, TriggerType: 'EventValueTypeEvent', Parameters: { ValueCollection: { DataTypeProtobuf: 70, Bytes: 'CgQIgeACEgMKAQE=' } } } } }], UniversalTriggerType: 'DeviceValue' } };
+  const model = makeEncoder(schema, { strict: true }).message(want, 'TriggerModel');
   const decoded = dec.message(model, 'TriggerModel');
-  const want = { TriggerTypeId: 27, Name: arg2, Version: 12, TriggerParameters: { $type: 'PushButtonTriggerParameters', PushButtonIds: [buttonId] } };
   console.log('[model]', model.toString('hex'));
   console.log('[decoded]', show(decoded));
   if (show(decoded) !== show(want) || dec.errors.length) { console.error('[abort] decoded model differs from intent', dec.errors); process.exit(1); }
