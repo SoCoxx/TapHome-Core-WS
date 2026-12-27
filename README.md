@@ -20,9 +20,8 @@ You need:
 - Node.js 20 or newer. There are no npm dependencies.
 - The TapHome Core on your LAN.
 - A **local Core user with admin rights**: in the app, a user that is not a TapHome cloud account.
-- The **TapHome Windows app**, installed from the Microsoft Store. `auth.mjs` reads the password salt from it (step 2).
 
-The protocol schema (message classes, field numbers, enums) ships with the repository as `schema/taphome-schema.json`. It was extracted from the app's `TapHome.Core.Lib.Model` assembly, and the repository contains no decompiled source and no salt.
+The protocol schema (message classes, field numbers, enums) ships with the repository as `schema/taphome-schema.json`. It was extracted from the app's `TapHome.Core.Lib.Model` assembly, and the repository contains no decompiled source.
 
 1. **Create your config.** Copy `config.example.json` to `config.json` and fill it in:
 
@@ -30,17 +29,16 @@ The protocol schema (message classes, field numbers, enums) ships with the repos
    |---|---|
    | `host` | the Core's IP address (the `CORE_IP` environment variable overrides it) |
    | `username`, `password` | the local admin user |
-   | `passwordSalt` | leave it as is; step 2 fills it in |
-   | `appDir` | optional: where `TapHome.Core.Lib.Common.dll` is, if the Store app isn't installed on this machine |
+   | `appDir` | optional: where the TapHome Windows app is, for `script-check.mjs`, if the Store app isn't installed on this machine |
    | `translations` | optional: a TapHome translations `.resx` file, to resolve built-in names such as `${zone_livingRoom}` (decompile `runtime/<lang>/TapHome.Translations.resources.dll`) |
    | `modelDir` | optional: the decompiled `TapHome.Core.Lib.Model`, only needed to regenerate the schema (see below) |
    | `cloud.email`, `cloud.password` | optional: a TapHome account, used only with `MODE=cloud` |
 
    Relative paths are resolved from the config file's folder. `TAPHOME_CONFIG=<file>` points the tools to another config file.
 2. **Authenticate:** `node probe/auth.mjs`, or `/th auth` in Claude Code.
-   - The Core expects the password as `hex(SHA512(SHA512(password + salt)))`. The salt is a string constant in the class `TapHome.Core.Lib.Password` of the app's `TapHome.Core.Lib.Common.dll`.
-   - `auth.mjs` finds the installed app (`Get-AppxPackage TapHome.TapHome`) and reads the constant straight from the assembly's .NET metadata; no decompiler is needed. It then logs in once with your user, and only if that works does it write `passwordSalt` to `config.json`. The salt is never printed.
-   - On a machine without the app (macOS, Linux), copy `TapHome.Core.Lib.Common.dll` from a Windows install (the `TapHome.Client.Desktop.Avalonia` folder of the package, `TapHome.Client.Desktop.Wpf` before app 2026.1.42761), then run `node probe/auth.mjs <path to the dll>`.
+   - It logs in once with your user, to check the settings. The TapHome app isn't needed for it.
+   - The Core expects the password as `hex(SHA512(SHA512(password + salt)))`. The salt is a constant, the same in every TapHome app and Core so far, and `probe/proto.mjs` carries it.
+   - If TapHome ever changes the constant, the Core refuses a correct password. `auth.mjs` then takes the new one from the installed Windows app, or from the `TapHome.Core.Lib.Common.dll` you pass (`node probe/auth.mjs <path to the dll>`), and saves it as `passwordSalt` in `config.json`.
    - The login's session is stored in `.session.json`, next to `config.json`. The tools reuse it instead of logging in on every run, and they log in again by themselves when the Core rejects it. `node probe/auth.mjs status` checks the stored session without using the password. `node probe/auth.mjs logout` forgets it. `NO_SESSION=1` makes a tool log in fresh.
 3. **Test it** with a read-only dump:
    ```
@@ -106,7 +104,7 @@ All tools live in `probe/` and read `config.json`. Run them from the clone root.
 
 | Tool | Purpose |
 |---|---|
-| `auth.mjs [dll]` / `status` / `logout` | read the password salt from the TapHome app, check it with one login, save it to `config.json` and store the session; check or forget the stored session |
+| `auth.mjs [dll]` / `status` / `logout` | check the login in `config.json` and store the session (`dll`: take the password salt from this file); check or forget the stored session |
 | `dump.mjs` | full configuration → `out/reconnect.json` (+ raw `reconnect.bin`) |
 | `export.mjs` | `out/reconnect.json` → readable files in `out/config/` (offline) |
 | `find.mjs <query> …` | find devices, rules, zones and categories by id or name words, with the devices' live values; `--rules` lists each device's rules (read-only) |

@@ -3,6 +3,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PASSWORD_SALT } from './proto.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,13 +26,12 @@ export function loadConfig() {
     translations: path(c.translations),
     // stored session (SessionId, LocationId, last DbHash) so a tool run doesn't log in again; NO_SESSION=1 disables it
     sessionFile: process.env.NO_SESSION ? null : join(base, '.session.json'),
-    salt: c.passwordSalt,
+    salt: c.passwordSalt || PASSWORD_SALT, // set only if TapHome ever changes the constant (auth.mjs writes it)
     // MODE=cloud logs in with the TapHome account instead of the Core's local user
     cred() {
       if (cloud) return { u: need(c.cloud?.email, 'cloud.email'), p: need(c.cloud?.password, 'cloud.password'), isLocal: false };
       return { u: need(c.username, 'username'), p: need(c.password, 'password'), isLocal: true };
     },
-    // salt may be empty here; openSession throws only when it actually needs to log in (not for a stored session)
     session(extra = {}) {
       return { host: this.host, cred: this.cred(), sessionFile: this.sessionFile, salt: this.salt, ...extra };
     },

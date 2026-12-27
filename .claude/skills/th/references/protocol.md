@@ -30,7 +30,7 @@
 
 **Auth:**
 - The secret is the local user's password. With `MODE=cloud` it is the per-location `authorizationToken` from TapHome's cloud login (`cloud` in `config.json`).
-- It is sent as `hex(SHA512(SHA512(secret + salt)))` (`P.passwordHash`). The salt is `passwordSalt` in `config.json`.
+- It is sent as `hex(SHA512(SHA512(secret + salt)))` (`P.passwordHash`). The salt is a constant, `PASSWORD_SALT` in `probe/proto.mjs`; `passwordSalt` in `config.json` overrides it.
 - `probe/device-id.txt` (gitignored) keeps one stable client device id.
 
 **How the Core handles a bad login/reconnect (`UserCommunicationContext.Authentify`).**

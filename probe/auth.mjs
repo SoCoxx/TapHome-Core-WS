@@ -1,11 +1,12 @@
-// Fills in "passwordSalt" in config.json from the installed TapHome Windows app, then checks it with one login.
-// The salt is a string literal in the class TapHome.Core.Lib.Password of TapHome.Core.Lib.Common.dll; this reads it
-// straight from the assembly's .NET metadata (no decompiler needed). The salt is never printed.
+// Checks the login from config.json and stores the session (.session.json next to config.json), which the other tools reuse.
+// The password is hashed with a constant salt that proto.mjs carries. Only if TapHome ever changes it is the new one read
+// from the TapHome Windows app and saved as "passwordSalt" in config.json: it is a string literal in the class
+// TapHome.Core.Lib.Password of TapHome.Core.Lib.Common.dll, read straight from the assembly's .NET metadata.
 //
-// Usage: node auth.mjs [path to TapHome.Core.Lib.Common.dll or the folder holding it]
-//          Without a path: config.json "appDir", else (Windows) the installed Store app found with Get-AppxPackage.
-//          Logs in once and stores the session (.session.json next to config.json), which the other tools reuse.
-//        node auth.mjs status   config, salt and stored session; checks the stored session without the password
+// Usage: node auth.mjs          one login; when the Core refuses the password, looks for a different salt in the installed
+//                               app (config.json "appDir", else on Windows the Store app found with Get-AppxPackage)
+//        node auth.mjs <dll>    takes the salt from this TapHome.Core.Lib.Common.dll, or from the folder holding it
+//        node auth.mjs status   config and stored session; checks the stored session without the password
 //        node auth.mjs logout   forget the stored session (the Core isn't contacted)
 import { rmSync } from 'node:fs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -13,13 +14,9 @@ import { dllAt, findCommonDll, COMMON_DLL as DLL } from './appdir.mjs';
 import { openSession } from './session.mjs';
 import { loadSchema } from './schema.mjs';
 import { loadConfig } from './config.mjs';
+import { PASSWORD_SALT } from './proto.mjs';
 
 const die = (m) => { console.error(m); process.exit(1); };
-
-function findDll(arg, cfg) {
-  if (arg) return dllAt(arg) || die(`no ${DLL} at ${arg}`);
-  return findCommonDll(cfg.appDir) || die(`TapHome app not found. Install "TapHome" from the Microsoft Store, or pass the path of ${DLL} (or set "appDir" in config.json).`);
-}
 
 // ---- minimal .NET metadata reader: string literals (ldstr) used in the methods of one type ----
 function typeStrings(buf, ns, name) {
@@ -100,7 +97,7 @@ if (cmd === 'logout') {
 }
 if (cmd === 'status') {
   const set = (k) => (raw[k] && !/^local admin password/.test(raw[k]) ? 'set' : 'MISSING');
-  console.log(`[auth] config ${cfg.file}: host ${set('host')}, username ${set('username')}, password ${set('password')}, passwordSalt ${set('passwordSalt')}`);
+  console.log(`[auth] config ${cfg.file}: host ${set('host')}, username ${set('username')}, password ${set('password')}${raw.passwordSalt ? ', own passwordSalt' : ''}`);
   const store = cfg.sessionFile && existsSync(cfg.sessionFile) ? JSON.parse(readFileSync(cfg.sessionFile, 'utf8')) : {};
   const key = `${cfg.cred().isLocal ? 'local' : 'cloud'}:${cfg.host}:${cfg.cred().u.toLowerCase()}`;
   if (!store[key]) { console.log('[auth] no stored session: run node probe/auth.mjs'); process.exit(1); }
@@ -114,37 +111,50 @@ if (cmd === 'status') {
 }
 for (const k of ['host', 'username', 'password']) if (!raw[k] || /^local admin password/.test(raw[k])) die(`config.json: set "${k}" first`);
 
-const dll = findDll(cmd, raw);
-console.log(`[auth] reading ${dll}`);
-const candidates = typeStrings(readFileSync(dll), 'TapHome.Core.Lib', 'Password').filter((s) => s.length >= 16).sort((a, b) => b.length - a.length);
-if (!candidates.length) die('no salt candidate found in TapHome.Core.Lib.Password (the app version may have changed)');
-if (candidates.length > 1) console.log(`[auth] ${candidates.length} candidates; trying the longest first`);
+// the salts in an app's dll, the likeliest first
+const saltsIn = (dll) => typeStrings(readFileSync(dll), 'TapHome.Core.Lib', 'Password').filter((s) => s.length >= 16).sort((a, b) => b.length - a.length).slice(0, 3);
 
 const { tagMap } = loadSchema();
+const tried = new Set();
 let salt = null, rejected = '';
-for (const c of candidates.slice(0, 3)) {
-  try {
-    const s = await openSession({ host: cfg.host, cred: cfg.cred(), salt: c, tagMap, log: () => {}, sessionFile: cfg.sessionFile, fresh: true });
-    s.close(); salt = c; break;
-  } catch (e) {
-    if (/LoginResult/.test(e.message)) {
+// tries each salt with one login; true when there is nothing more to try
+async function login(salts) {
+  for (const c of salts) {
+    if (tried.has(c)) continue;
+    tried.add(c);
+    try {
+      const s = await openSession({ host: cfg.host, cred: cfg.cred(), salt: c, tagMap, log: () => {}, sessionFile: cfg.sessionFile, fresh: true });
+      s.close(); salt = c; return true;
+    } catch (e) {
+      if (!/LoginResult/.test(e.message)) die(`[auth] could not reach the Core at ${cfg.host}: ${e.message}`);
       rejected = e.message;
-      console.log(`[auth] candidate rejected (${rejected})`);
-      if (/LoginResult=[35]$/.test(rejected)) break; // WrongLogin, Deleted: another salt can't help
-      continue;
+      if (/LoginResult=[35]$/.test(rejected)) return true; // WrongLogin, Deleted: another salt can't help
     }
-    die(`[auth] could not reach the Core at ${cfg.host}: ${e.message}`);
   }
+  return false;
+}
+if (cmd) {
+  const dll = dllAt(cmd) || die(`no ${DLL} at ${cmd}`);
+  const salts = saltsIn(dll);
+  if (!salts.length) die(`no salt found in ${dll} (the app version may have changed)`);
+  await login(salts);
+} else if (!(await login([cfg.salt, PASSWORD_SALT]))) {
+  // Refused: most likely a wrong password. An installed app with another constant is the only sign of a changed salt.
+  let salts = [];
+  try { const dll = findCommonDll(raw.appDir); if (dll) salts = saltsIn(dll); } catch { /* not readable: the password it is */ }
+  if (!salts.some((s) => tried.has(s))) await login(salts);
 }
 if (!salt) die(`[auth] ${rejected}: check "username" and "password" in config.json (2 wrong password, 3 no such user, 5 deleted user)`);
 
-// keep the file's layout: replace the value in place, or add the key after "password"
-let text = readFileSync(cfg.file, 'utf8');
-const val = JSON.stringify(salt).replace(/\$/g, '$$$$');
-text = /"passwordSalt"\s*:\s*"(?:[^"\\]|\\.)*"/.test(text)
-  ? text.replace(/"passwordSalt"\s*:\s*"(?:[^"\\]|\\.)*"/, `"passwordSalt": ${val}`)
-  : text.replace(/("password"\s*:\s*"(?:[^"\\]|\\.)*")/, `$1,\n  "passwordSalt": ${val}`);
-if (JSON.parse(text).passwordSalt !== salt) die('[auth] could not update config.json; nothing written');
-writeFileSync(cfg.file, text);
-console.log(`[auth] login ok as ${cfg.cred().u} on ${cfg.host}; passwordSalt (${salt.length} chars) saved to ${cfg.file}`);
+if (salt !== cfg.salt) { // keep the file's layout: replace the value in place, or add the key after "password"
+  let text = readFileSync(cfg.file, 'utf8');
+  const val = JSON.stringify(salt).replace(/\$/g, '$$$$');
+  text = /"passwordSalt"\s*:\s*"(?:[^"\\]|\\.)*"/.test(text)
+    ? text.replace(/"passwordSalt"\s*:\s*"(?:[^"\\]|\\.)*"/, `"passwordSalt": ${val}`)
+    : text.replace(/("password"\s*:\s*"(?:[^"\\]|\\.)*")/, `$1,\n  "passwordSalt": ${val}`);
+  if (JSON.parse(text).passwordSalt !== salt) die('[auth] could not update config.json; nothing written');
+  writeFileSync(cfg.file, text);
+  console.log(`[auth] another passwordSalt saved to ${cfg.file}`);
+}
+console.log(`[auth] login ok as ${cfg.cred().u} on ${cfg.host}`);
 if (cfg.sessionFile) console.log(`[auth] session stored in ${cfg.sessionFile}; the tools reuse it (NO_SESSION=1 logs in every time)`);

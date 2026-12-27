@@ -76,9 +76,10 @@ export function unwrap(buf, tagMap) {
   return { tag: sub?.f, ...(tagMap[sub?.f] || { name: `?${sub?.f}`, type: null }), requestsId: int32(get(fs, 1)?.v), body: sub ? decode(sub.v) : [] };
 }
 
-// salt = TapHome.Core.Lib.Password's constant, from config.json (passwordSalt)
-export function passwordHash(secret, salt) {
-  if (!salt) throw new Error('passwordSalt missing in config.json');
+// The constant of TapHome.Core.Lib.Password, the same in every TapHome app and Core seen so far (not a secret: it only
+// belongs to the format of the login). "passwordSalt" in config.json overrides it, see auth.mjs.
+export const PASSWORD_SALT = 'sp6&Y8!dV1}hsr~V#hJW=BKxr.|"4x?hX^[km=qTuz8^!l0DthGpU[AcI#P!V%nQ';
+export function passwordHash(secret, salt = PASSWORD_SALT) {
   let b = Buffer.from(secret + salt, 'utf8');
   for (let k = 0; k < 2; k++) b = createHash('sha512').update(b).digest();
   return b.toString('hex');

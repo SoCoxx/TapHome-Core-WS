@@ -20,7 +20,7 @@ cd "<clone>"
 node probe/<tool>.mjs ...
 ```
 
-- **`config.json`** holds the Core's IP address, the local admin login and the password salt. Never print, copy or commit the file, and don't ask for or paste the credentials into the conversation; the user types them into the file. If `passwordSalt` is empty, or a tool says it's missing, run the auth workflow below.
+- **`config.json`** holds the Core's IP address and the local admin login. Never print, copy or commit the file, and don't ask for or paste the credentials into the conversation; the user types them into the file.
 - Pipe output through `grep -viE "token|password|Parameter1"` so credentials and access tokens never reach the conversation. (`Parameter1` of the exposed-API interface holds the TapHome API token.)
 - **Talk to the user with the app's names.** The app shows no device or rule ids. Unnamed rules show translated: `${smartrule_name_…}` keys are listed in `references/smart-rules.md`.
 - **`out/`** (gitignored) holds generated data:
@@ -42,13 +42,12 @@ node probe/<tool>.mjs ...
 
 ## Auth (`/th auth`, first-time setup)
 
-Run this when the skill is invoked with `auth`, when the user asks to set up or connect to their Core, or when `passwordSalt` is missing:
+Run this when the skill is invoked with `auth`, or when the user asks to set up or connect to their Core:
 
 1. **Config.** If `config.json` doesn't exist, copy `config.example.json` to it. Ask the user to fill in `host` (the Core's IP), `username` and `password` (a local Core user with admin rights, not a TapHome cloud account) and to tell you when it's saved. Don't read the values back to them.
-2. **Run** `node probe/auth.mjs 2>&1 | grep -viE "token"`. It finds the installed TapHome Store app, reads the salt from `TapHome.Core.Lib.Common.dll`, logs in once to check it, and only then writes `passwordSalt` to `config.json`. It never prints the salt. It also stores the session in `.session.json` (gitignored), which every tool reuses, so later runs don't log in again.
+2. **Run** `node probe/auth.mjs 2>&1 | grep -viE "token"`. It logs in once to check the settings and stores the session in `.session.json` (gitignored), which every tool reuses, so later runs don't log in again. The TapHome app isn't needed.
 3. **Read the outcome:**
-   - **"TapHome app not found":** the user installs "TapHome" from the Microsoft Store, sets `appDir`, or passes the DLL path (`node probe/auth.mjs <dll>`). On macOS or Linux, they copy the DLL from a Windows install.
-   - **"login failed":** the username or password is wrong, or the user is a cloud account. Ask the user to fix `config.json`. Don't retry in a loop, because repeated failed logins may lock the user.
+   - **"login failed":** the username or password is wrong, or the user is a cloud account. Ask the user to fix `config.json`. Don't retry in a loop, because repeated failed logins may lock the user. If the password is certainly right, TapHome may have changed the password salt: `node probe/auth.mjs <dll>` takes it from the app's `TapHome.Core.Lib.Common.dll`.
    - **"could not reach the Core":** check `host` and that this machine is on the Core's LAN.
 4. **Confirm** with a read-only `node probe/dump.mjs`, and tell the user how many devices and rules the Core has.
 
@@ -75,7 +74,7 @@ The tools below are the building blocks; use them for what the composite tools d
 
 | Need | Tool |
 |---|---|
-| First-time setup: salt into `config.json`, checked by a login; stores the session | `auth.mjs [dll]`, `auth.mjs status`, `auth.mjs logout` |
+| First-time setup: checks the login in `config.json`, stores the session | `auth.mjs [dll]`, `auth.mjs status`, `auth.mjs logout` |
 | Full configuration (devices, rules, zones, dashboards) | `dump.mjs` → `out/reconnect.json`; `export.mjs` → `out/config/` (`devices.json`, `smartrules.txt`, `smartrules-by-device.json`, per-device JSON, scripts as `.txt`) |
 | Any single request, read-only by default | `ask.mjs '<json>'` (or `@file.json`). It refuses non-read requests unless `--write`, and a message newer than the Core's protocol (exit 4, see `references/reading.md`). `DRY=1` encodes only; `WATCH=<s>` keeps listening; `RAW=1` prints raw JSON. It pretty-prints history points, device logs and script values |
 | Switch or set a device | `control.mjs <deviceId> set <ValueLogType>=<value>`, or a raw action key (`switch true`, `push-button long`, `module-led-start`) |

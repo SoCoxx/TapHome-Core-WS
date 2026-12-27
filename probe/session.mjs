@@ -78,7 +78,7 @@ async function open(host, path) {
 // fresh login when the Core rejects the stored session. fresh: always log in (and store the new session).
 // noLogin: use only the stored session, never the password (throws when there is none or it is rejected).
 // warn: print the untested-Core warning to stderr (version.mjs turns it off and reports by itself).
-export async function openSession({ host, cred, salt, tagMap, log = console.log, sessionFile = null, fresh = false, noLogin = false, warn = true }) {
+export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, log = console.log, sessionFile = null, fresh = false, noLogin = false, warn = true }) {
   const dev = deviceId();
   const login = cred.u.toLowerCase();
   const key = `${cred.isLocal ? 'local' : 'cloud'}:${host}:${login}`;
@@ -87,7 +87,6 @@ export async function openSession({ host, cred, salt, tagMap, log = console.log,
   if (noLogin && !saved) throw new Error('no stored session');
 
   async function fullLogin() {
-    if (!salt) throw new Error('"passwordSalt" is empty in config.json: run node probe/auth.mjs (or /th auth) first');
     const idc = await open(host, '/Identify');
     const idf = P.decode(await idc.next());
     idc.close();

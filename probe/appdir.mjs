@@ -1,4 +1,4 @@
-// Finds TapHome.Core.Lib.Common.dll of the installed TapHome Windows app (auth.mjs reads the password salt from it,
+// Finds TapHome.Core.Lib.Common.dll of the installed TapHome Windows app (auth.mjs can read the password salt from it,
 // script-check.mjs parses scripts with it). Order: an explicit path, config.json "appDir", then the Store app
 // (Get-AppxPackage). The app keeps its assemblies in a subfolder: TapHome.Client.Desktop.Avalonia since 2026.1.42761,
 // TapHome.Client.Desktop.Wpf before.
