@@ -14,6 +14,7 @@ import * as P from './proto.mjs';
 import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
+import { readsLosslessly, LOSSY } from './lossless.mjs';
 const [, , file, flag] = process.argv;
 const send = flag === '--send';
 if (!file) { console.error('usage: node rules-full.mjs <file.json> [--send]'); process.exit(2); }
@@ -38,10 +39,12 @@ if (!send) { console.log('[dry] not sent (add --send)'); process.exit(0); }
 
 const cfg = loadConfig();
 const s = await openSession({ ...cfg.session(), tagMap: schema.tagMap, log: () => {} });
-const live = (dec.message(s.reconnectRaw, 'MessageBase').SmartRules || []).map((b) => dec.message(Buffer.from(b, 'base64'), 'TriggerModel'));
+const liveBytes = (dec.message(s.reconnectRaw, 'MessageBase').SmartRules || []).map((b) => Buffer.from(b, 'base64'));
+const live = liveBytes.map((b) => dec.message(b, 'TriggerModel'));
 for (const m of models) if (m.Id) {
   const l = live.find((r) => r.Id === m.Id && !r.IsDeleted);
   if (!l || !/^TEST /.test(l.Name || '')) { console.error(`[abort] #${m.Id} is not a live TEST rule`); s.close(); process.exit(1); }
+  if (!readsLosslessly(schema, liveBytes[live.indexOf(l)])) { console.error(`[abort] #${m.Id}: ${LOSSY}`); s.close(); process.exit(1); }
 }
 s.requireTested('MessageUpdateTriggerModelsRequest (TEST rules)');
 const rid = s.newRequestId();

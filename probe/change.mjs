@@ -27,6 +27,7 @@ import { connect, dec, enc, errorLine, makeRuleDescriber, multiValueStates, rule
 import { deviceValueType, valueRequest } from './action.mjs';
 import { changedValues } from './light.mjs';
 import { checkScript } from './script-parser.mjs';
+import { readsLosslessly, LOSSY } from './lossless.mjs';
 
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 class Refused extends Error {}
@@ -226,6 +227,7 @@ function liveRule(th, q) {
   return liveRules(th.conf).find((x) => x.r.Id === Id);
 }
 function rulePlan(kind, { idx }, { live, rule, bytes, warnings = [] }) {
+  if (live && !readsLosslessly(schema, live.b)) refuse(LOSSY);
   const r = rule ?? live.r;
   if (rule && rule.IsEnabled) warnings.push('evaluated_now'); // the Core may evaluate a rule once as soon as it is stored
   return {
