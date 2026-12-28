@@ -151,7 +151,7 @@ On protocol 89 the app writes it with `MessageSetDeviceManualOverrideSettingsReq
 | SmokeSensor | VirtualSmokeSensor | |
 | FloodSensor | VirtualFloodSensor | |
 
-Tried live: `Switch`/`VirtualSwitch`, `Variable`/`VirtualVariableGeneral`, `PushButton`/`VirtualPushButton`, `Thermostat`/`VirtualThermostatDummy`, `MultiValueSwitch`/`VirtualMultiValueSwitch`, `Dimmer`/`VirtualAnalogOutput`, `TemperatureSensor`/`VirtualTemperatureSensor`, `AdvancedBlinds`/`VirtualBlind`, `TunableWhiteBulb`/`VirtualTunableWhiteLight`, `Alarm`/`VirtualAlarm`, `MotionSensor`/`VirtualMotionSensor` (set by its property `Motion`, "True"/"False"), `GenericSensor`/`VirtualReedContact` (property `State`), `BrightnessSensor`/`VirtualBrightnessSensor` (property `Brightness` in %, or `BrightnessVariable`), the sun azimuth and elevation variables and `ElectricityMeter` with `VirtualElectricityMeter`, `VirtualWrappingElectricityMeter` and `VirtualElectricityMeterGroup` (see `writing.md`).
+Tried live: `Switch`/`VirtualSwitch`, `Variable`/`VirtualVariableGeneral`, `PushButton`/`VirtualPushButton`, `Thermostat`/`VirtualThermostatDummy`, `MultiValueSwitch`/`VirtualMultiValueSwitch`, `Dimmer`/`VirtualAnalogOutput`, `TemperatureSensor`/`VirtualTemperatureSensor`, `AdvancedBlinds`/`VirtualBlind`, `TunableWhiteBulb`/`VirtualTunableWhiteLight`, `Alarm`/`VirtualAlarm`, `MotionSensor`/`VirtualMotionSensor` (set by its property `Motion`, "True"/"False"), `GenericSensor`/`VirtualReedContact` (property `State`; on 2026.1 the values of virtual sensors are set differently, see `new-core.md`), `BrightnessSensor`/`VirtualBrightnessSensor` (property `Brightness` in %, or `BrightnessVariable`), the sun azimuth and elevation variables and `ElectricityMeter` with `VirtualElectricityMeter`, `VirtualWrappingElectricityMeter` and `VirtualElectricityMeterGroup` (see `writing.md`).
 
 ## Rule type catalog
 
@@ -337,7 +337,7 @@ Tested live on protocol 89 (`FormulaSmartRuleParametersV13`, Version 13, default
 Stored on protocol 89 as `HysteresisControlSmartRuleParametersV14` (Version 14), default priority 20. Tested live with a TEST virtual thermostat and switch, `FixedMode` Heating, set point 22, `HysteresisHeating` 0.5 and mode Plus, notifications off:
 
 - **Thresholds:** on at 22.0 and below, off above 22.5 (22.5 itself still keeps the state), unchanged in between. With Plus the range lies above the set point, with Minus below it, with Middle it reaches the full value to both sides.
-- **No temperature = output off.** A thermostat with NaN switched the heating off at once; when the temperature came back the rule went on normally.
+- **No temperature = output off (2025.2 only).** A thermostat with NaN switched the heating off at once; when the temperature came back the rule went on normally. **On 2026.1 the output keeps its last state** (`new-core.md`).
 - **Switched off by hand** (manual override -2) the output stayed off, also through a small temperature change, until the rule's own result changed (here a new set point); then the rule took it back. In a cold room that means heating switched off by hand stays off.
 - **Fill in all four actions of every `OutputDevices` entry** (`StartHeatingAction`, `StopHeatingAction`, `StartCoolingAction`, `StopCoolingAction`), also for a heating-only output. Without the cooling pair the Core answered `ErrorCode` 1 (Ok) but stored nothing and sent no 300 broadcast. So for any new rule, take the broadcast as the proof that it was stored, not the reply.
 - `NotificationEnabled` is on by default and goes to the service group (-3) below 12 °C and above 50 °C.
@@ -409,9 +409,10 @@ Tested live on protocol 89 (`OnePushButtonBlindControlSmartRuleParametersV11`, V
 - 4 `HasRolldownDelay`: bool
 - 5 `ForceAutomaticMode`: bool (default true)
 
-Tested live on protocol 89 (`OpenBlindsOnSensorSmartRuleParametersV11`, Version 11, default priority 90) with a virtual blind and a reed contact:
+Tested live on protocol 89 (`OpenBlindsOnSensorSmartRuleParametersV11`, Version 11, default priority 90) with a virtual blind and a reed contact. On 2026.1 the blind is not held up and a manual position is not restored (`new-core.md`):
 
 - **Opening the door** moves the blind fully up (level 0, slope 0). **Closing it** returns the blind to its previous level and slope, at once or after `RolldownDelay` when `HasRolldownDelay` is set.
+- While the door is open, a rule with a lower priority can't move the blind; its position is applied after closing.
 - Reopened during the delay, the blind stays up and the delay starts again at the next closing.
 - **Moved down by hand while the door is open, the blind goes down**: the rule does not protect an open door against a person. With `ForceAutomaticMode` the closing moved it up again, and after the delay it went to the position from before the opening, not to the one set by hand.
 - By the source only a reed contact works as the sensor; anything else ends in "Unsupported sensor value log type" (not tried live).

@@ -398,7 +398,7 @@ function packedVarints(buf) {
 //    wire, so defaults protobuf-net omitted stay omitted, and explicitly written defaults stay written)
 //  - map = repeated {1:key, 2:value}; a list-typed map value is repeated field 2 with no wrapper;
 //    a list/map used as a list element is wrapped in one message (field 1)
-//  - bcl TimeSpan/DateTime use the largest unit that divides the value exactly (protobuf-net's choice)
+//  - bcl TimeSpan/DateTime use the largest unit that divides the value exactly (protobuf-net's choice); see writeDayUnit
 const wVarint = (n) => {
   n = BigInt.asUintN(64, BigInt(n));
   const out = [];
@@ -409,13 +409,17 @@ const wKey = (f, wt) => wVarint((f << 3) | wt);
 const wLen = (f, b) => Buffer.concat([wKey(f, 2), wVarint(b.length), b]);
 const zzEnc = (v) => { v = BigInt(v); return v >= 0n ? v << 1n : ((-v) << 1n) - 1n; };
 
+// Whole days have the unit 0. protobuf-net (Core up to protocol 89) leaves a 0 out and reads a missing unit as days. The
+// serializer of Core 2026.1 writes it, and reads a missing unit as ticks: one day would arrive as 100 ns.
+let dayUnitWritten = true;
+export const writeDayUnit = (on) => { dayUnitWritten = on; }; // set by openSession() and by the offline readers of a dump
 function bclEncode(ticks) {
   if (ticks === 'MaxValue' || ticks === 'MinValue') return Buffer.concat([wKey(1, 0), wVarint(zzEnc(ticks === 'MaxValue' ? 1 : -1)), wKey(2, 0), wVarint(15)]);
   if (ticks === 0n) return Buffer.alloc(0);
   let scale = 5;
   for (let s = 0; s < TICKS_PER.length; s++) if (ticks % TICKS_PER[s] === 0n) { scale = s; break; }
   const value = ticks / TICKS_PER[scale];
-  return Buffer.concat([wKey(1, 0), wVarint(zzEnc(value)), ...(scale ? [wKey(2, 0), wVarint(scale)] : [])]);
+  return Buffer.concat([wKey(1, 0), wVarint(zzEnc(value)), ...(scale || dayUnitWritten ? [wKey(2, 0), wVarint(scale)] : [])]);
 }
 function guidEncode(s) {
   const h = s.replace(/-/g, '');

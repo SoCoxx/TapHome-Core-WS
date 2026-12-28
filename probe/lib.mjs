@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as P from './proto.mjs';
-import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
+import { loadSchema, makeDecoder, makeEncoder, writeDayUnit } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
 import { expandConf, propertyRequest, addProperties, valueTypeName, multiValueStates, dataValue } from './light.mjs';
@@ -307,6 +307,7 @@ export async function connect({ offline = !!process.env.OFFLINE } = {}) {
     const f = join(REPO, 'out', 'reconnect.json');
     if (!existsSync(f)) throw new Error('OFFLINE: no out/reconnect.json, run node probe/dump.mjs');
     const conf = JSON.parse(readFileSync(f, 'utf8'));
+    writeDayUnit((conf.CurrentProtocolVersion ?? 0) >= 90); // as openSession() does
     return { conf, idx: makeIndex(conf, T), live: false, ask: async () => { throw new Error('OFFLINE: no session'); }, close() {} };
   }
   const tagMap = schema.tagMap;

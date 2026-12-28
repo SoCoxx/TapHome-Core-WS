@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as P from './proto.mjs';
 import { brotliDecompressSync } from 'node:zlib';
 import { connectRaw, messageStream } from './rawws.mjs';
-import { SCHEMA_DIR } from './schema.mjs';
+import { SCHEMA_DIR, writeDayUnit } from './schema.mjs';
 
 // schema/tested.json: what this client sends (client), the Core it was last tested against (core) and the last one of each
 // older protocol it still works with (olderCores). TapHome changes the protocol from time to time, so every session compares
@@ -221,6 +221,7 @@ export async function openSession({ host, cred, salt = P.PASSWORD_SALT, tagMap, 
   if (r.res !== 1) throw new Error(`reconnect failed, ReconnectResult=${r.res}`);
   const { c, receive, raw } = r;
   const live = coreVersions(r.rr.body);
+  writeDayUnit(live.protocolVersion >= 90);
   const diffs = versionDiffs(live);
   if (diffs.length && warn)
     console.error(`[version] UNTESTED Core: ${diffs.join('; ')}. Reads may decode wrongly and writes are refused; check it with node probe/version.mjs`);

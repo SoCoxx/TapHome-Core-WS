@@ -3,7 +3,7 @@
 //   rules      every TriggerModel blob in SmartRules
 //   reconnect  the whole MessageReconnectResponse (out/reconnect.bin, saved by dump.mjs)
 import { readFileSync, existsSync } from 'node:fs';
-import { loadSchema, makeDecoder, makeEncoder } from './schema.mjs';
+import { loadSchema, makeDecoder, makeEncoder, writeDayUnit } from './schema.mjs';
 
 const [, , what = 'rules'] = process.argv;
 const schema = loadSchema();
@@ -23,6 +23,7 @@ function check(label, orig, cls) {
   return sem ? 'semantic' : 'different';
 }
 
+writeDayUnit(JSON.parse(readFileSync(new URL('../out/reconnect.json', import.meta.url), 'utf8')).CurrentProtocolVersion >= 90); // as openSession() does
 if (what === 'rules') {
   const d = JSON.parse(readFileSync(new URL('../out/reconnect.json', import.meta.url), 'utf8'));
   const tally = {};
