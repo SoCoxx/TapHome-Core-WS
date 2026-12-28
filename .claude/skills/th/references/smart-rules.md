@@ -96,7 +96,7 @@ Behaviour verified live:
 
 ## How the Core decides an output (verified live)
 
-**First check the output's manual-override setting.** `ManualChangeTimeout` on the device (see `rule-types.md`) decides whether a one-time action (a button press, the app, the API) can win against a rule that holds the output:
+**First check the output's manual-override setting.** `ManualChangeTimeout` on the device (Core 2026.1: one of seven modes; see `rule-types.md`, `device.mjs` shows either) decides whether a one-time action (a button press, the app, the API) can win against a rule that holds the output:
 - **`0`, "manual changes not allowed".** The holder puts its value back at once, whatever the priorities. Nothing appears in the device log, so the press looks as if it did nothing. Verified on a light held by a LightingTimer and by a KeepDefaultValues rule: a PushButton rule with priority 100 lost against a holder with 95.
   - The press is also lost when the same press flips the input of the holder's limiting condition. The holder lets go only after the action has already lost, and the order of actions doesn't help.
 - **`-2`, the Core's default for every device** (set in the `Device` constructor, not only for virtual devices; on a live Core most real devices had -2 and the rest 0). The one-time action puts the device into manual mode: the log shows `OperationMode=1 [DontCare]` by the pressing rule. The manual value stays until a rule produces a new automatic value, and then the log shows `OperationMode=2`. Verified on virtual switches and variables.

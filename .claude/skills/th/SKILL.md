@@ -177,7 +177,7 @@ Read only the one you need:
 - `references/rule-types.md`, compiled from the decompiled app:
   - every rule type with its id, the Slovak name the app shows, and its fields and defaults, including types 46–54 of Core 2026.1 (Podmienka, Plánovač, Energetický manažér, Ovládač svetiel, Oneskorenie, PID regulátor, …) and the parameter versions a protocol-89 Core refuses
   - hold vs one-time actions, action and timing types
-  - the device's manual-override setting (`ManualChangeTimeout`)
+  - the device's manual-override setting (`ManualChangeTimeout`, on Core 2026.1 one of seven modes)
   - how the app orders priorities
   - the virtual device Interface/Model list
   - per-type notes from the editors, and how the Alarm rule arms and disarms

@@ -36,8 +36,12 @@ console.log(`  now: ${Object.keys(idx.values(d)).map((k) => idx.valueText(d, k, 
 const errs = (await th.ask({ $type: 'MessageGetDeviceErrorsRequest', DeviceId: d.ID }))?.DeviceErrors || [];
 for (const e of errs) console.log(`  error: ${errorLine(e, 'Device', idx)}`);
 const M = d.ManualChangeTimeout; // see rule-types.md
-if (M !== undefined) console.log(`  manual changes: ${M === 0 ? 'not allowed (0), a rule puts its value back at once' : M === -2 ? 'until the next automatic change (-2)' : `ManualChangeTimeout ${M}`}`);
-if (d.ManualOverride) console.log(`  manual changes: ${d.ManualOverride.mode}${d.ManualOverride.seconds ? ` ${d.ManualOverride.seconds} s` : ''}`); // protocol 90 and up
+if (M !== undefined) console.log(`  manual changes: ${M === 0 ? 'not allowed (0), a rule puts its value back at once' : M === -2 ? 'until the next automatic change (-2)' : M === -1 ? 'kept until switched back to automatic (-1)' : `kept for ${M} s`}`);
+// protocol 90 and up: one of seven modes. A device that was never set has none and follows the default, which matters only where a rule writes to it
+const MODES = { UntilNextAChange: 'until the next automatic change', OverridingAutomaticIsDisabled: 'refused while a rule holds the device', UntilEndedByUser: 'kept until the user ends manual mode',
+  EnabledForTime: 'kept for a time', EnabledForTimeThenUntilNextAChange: 'kept for a time, then until the next automatic change', ManualActionIsDisabled: 'always refused', UntilSwitchedToAutomatic: 'kept until switched to automatic' };
+const own = d.ManualOverride, mode = own?.mode ?? (conf.DeviceAffectingObjects?.some((a) => a.DeviceId === d.ID && a.AffectingObjectTypeId === 1) ? 'UntilNextAChange' : null);
+if (mode) console.log(`  manual changes: ${MODES[mode] ?? mode} (${mode}${own?.seconds ? `, ${own.seconds} s` : ''}${own ? '' : ', default'})`);
 
 // ---------- settings ----------
 const states = multiValueStates(d);

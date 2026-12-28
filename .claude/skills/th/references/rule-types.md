@@ -54,7 +54,7 @@ Otherwise the action is a hold. In a "hold or one-time" list, an action without 
 | `PWMTimingParameters` (100) | `PulseWidthMs`, `PWMValue` (0..1, the on share), `NumberOfCycles`, `OnParameters`, `OffParameters` | delay + on/off durations + cycles. A 400 ms single pulse is `PulseWidthMs` 400, `PWMValue` 0.5, `NumberOfCycles` 1 |
 | `FadeTimingParameters` (102) | `ChangePerSecond` or `AnimationDurationMs` | dimmers |
 
-## Manual override of a device (`ManualChangeTimeout`)
+## Manual override of a device (`ManualChangeTimeout`, on Core 2026.1 `ManualOverride`)
 
 Every device has a manual-override setting: the app's "Ručné ovládanie / Manuálne ovládanie" dialog. It decides what happens when a user (app, wall button via a one-time action, API) changes a device that an automatic smart rule is holding. The setting is stored on the device as `ManualChangeTimeout` (in `MessageReconnectResponse.Devices`). The Core's default is -2 for every device type (`Device` constructor); a different value was set by the user or came with the device.
 
@@ -65,13 +65,15 @@ Every device has a manual-override setting: the app's "Ručné ovládanie / Manu
 | `-1` | "Udržať manuálnu zmenu pokiaľ užívateľ neprepne naspäť na automatiku" | manual until switched back to automatic, e.g. by an action with "set operation mode to A" |
 | `> 0` | "Udržať manuálnu zmenu po dobu" | manual for that many seconds |
 
-The app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId, DeviceName, Value, ValueInSeconds: true}`. Tested live 2026-12-13 (see "Manual override" in `writing.md`).
+This table is for protocol 89 (Core 2025.2). From protocol 90 there are seven modes instead: 0 became 2 `OverridingAutomaticIsDisabled` (the change is refused at once), -2 is 1 `UntilNextAChange`; the others are under "Manual mode setting" in `new-core.md`. `device.mjs` shows the setting on both.
 
-**This is the first thing to check when "a button press does nothing" while a rule holds the output.** If the output has `0`, the press loses against any holding rule, whatever its priority. If it has `-2`, the press wins until the rule's value changes again.
+On protocol 89 the app writes it with `MessageSetDeviceManualOverrideSettingsRequest {DeviceId, DeviceName, Value, ValueInSeconds: true}`. Tested live 2026-12-13 (see "Manual override" in `writing.md`).
+
+**This is the first thing to check when "a button press does nothing" while a rule holds the output.** If the output has `0` (Core 2026.1: `OverridingAutomaticIsDisabled` or `ManualActionIsDisabled`), the press loses against any holding rule, whatever its priority. If it has `-2` (`UntilNextAChange`), the press wins until the rule's value changes again.
 
 ## Priorities as the app manages them
 
-- The rules on one output are listed by `Priorities[outputId]`, highest first. Reordering in the app rewrites the `Priorities` entry of the moved rule, raising the others when the levels collide. It then sends the changed rules with `MessageUpdateTriggerModelsRequest`. So a priority can be changed by editing `Priorities` in the `TriggerModel`. The Core normally fills it in for new outputs: a second rule stored on the same output got the next level up (40, then 41), so the newer rule wins. This is protocol 89; from protocol 90 see `new-core.md`. Tested live 2026-12-13: two Switch rules holding one TEST switch On and Off, both inputs on, the higher level won; sending both rules in one `MessageUpdateTriggerModelsRequest` with the two `Priorities` values swapped (41 ↔ 40) was stored as sent and the other rule took over at once.
+- The rules on one output are listed by `Priorities[outputId]`, highest first. Reordering in the app rewrites the `Priorities` entry of the moved rule, raising the others when the levels collide. It then sends the changed rules with `MessageUpdateTriggerModelsRequest`. So a priority can be changed by editing `Priorities` in the `TriggerModel`. The Core normally fills it in for new outputs: a second rule stored on the same output got the next level up (40, then 41), so the newer rule wins. This is protocol 89; from protocol 90 the priorities are a list of their own, changed with `MessageEditDeviceAffectingObjects` (`new-core.md`). Tested live 2026-12-13: two Switch rules holding one TEST switch On and Off, both inputs on, the higher level won; sending both rules in one `MessageUpdateTriggerModelsRequest` with the two `Priorities` values swapped (41 ↔ 40) was stored as sent and the other rule took over at once.
 - The app warns ("Opraviť / Neopravovať") when the order breaks these rules (`SmartRulePriorityChecker`):
   - KeepDefaultValues and WeekSchedule should be below every other rule type.
   - PushButton, PushButtonBlindControl and OnePushButtonBlindControl should be above BlindsAccordingToSun.
@@ -212,7 +214,7 @@ How it runs (from the Core's source, tested live with a virtual alarm, motion se
 - 19 `Sensitivity`: SensitivityKind (default Medium)
 - 20 `AllowNoneMode`: bool (default true)
 
-**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops the minute tick for the Core's other rules, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun").
+**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops the minute tick for the Core's other rules, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun"). Both are from Core 2025.2; on 2026.1 the second one is gone and the first one is untested. The parameters above are those of 2025.2, for 2026.1 see `new-core.md`.
 
 The window's direction, obstacles, size and the slope tables are settings of each **blind**, not of the rule. They, and how the rule computes level and slope, are in `device-settings.md`, "Window and sun".
 

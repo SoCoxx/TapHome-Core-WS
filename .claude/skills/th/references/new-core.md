@@ -28,7 +28,8 @@ Core 2026.1 changed the protocol, the rule types and parts of the script engine.
 - **New general type 46** (GenericIfttt) replaces PushButton (27), Switch, MultiValueSwitch and others. An old type that is missing from `TriggerVersions` can't be created.
 - **Shapes.** A trigger is `{Parameters: {UniversalTriggerType: "DeviceValue", DeviceTrigger: {ValueType, TriggerType, Parameters}}, Actions}`; the devices are in `DeviceIds`. An action is `{ActionType: "DeviceAction", DeviceActionParameters: {OutputDeviceId, ValueTypeValueRequests: [{ActionType, ValueTypeId, Parameters: {Parameters: {Value: <DataType>}}, ForceOneTimeOnly}], ActionOperationMode}}` (`OriginPassingThrough` for a button, `Automatic` otherwise). Script variables have `ValueTypeId` instead of `ValueLogType`. Copy the shape from an existing rule.
 - **A button press** is `{ValueType: 52, TriggerType: "EventValueTypeEvent", Parameters: {ValueCollection: {DataTypeProtobuf: 70, Bytes: …}}}` with the clicks 1 Normal, 2 Long, 3 Double, 4 Triple. Bytes for a normal click: `CgQIgeACEgMKAQE=`; for any click: `CgQIgeACEgYKBAECAwQ=`.
-- **Priorities** are no longer in the rule. They are in the devices' affecting objects, and the app reorders them with `MessageEditDeviceAffectingObjects` (not tested).
+- **Priorities** are no longer in the rule. They are in the devices' affecting objects: `MessageEditDeviceAffectingObjects {EditedBasicAffectingInfos: {<device>: [{AffectingObjectTypeId: 1, AffectingObjectId: <rule>, Priority, DisabledOnDevice}]}}`, with only the changed rules in the list. (Protocol 89: edit `Priorities` in the rules, `rule-types.md`.) The higher number wins, a new rule gets the next one up (40, 41), and a swap acts at once. Always send the current `Priority` along (from `MessageGetAffectingObjectsInfoRequest`).
+- **Pausing a rule on one device:** the same request with `DisabledOnDevice: true`. The rule goes on elsewhere, and on that device the next rule takes over; leaving the field out resumes it.
 - **A stored rule doesn't always run at once.** A Script rule with `WriteVariableActionIsOneTime` true waits for its next trigger; with false it runs as soon as it is stored. With `EvaluationMode` `OnUniversalTrigger` and no triggers it reports error 4 `MissingTrigger`.
 - **Script rule that writes nothing:** with an empty `ReadWriteVariables` it reports error 3 `MissingVariable`, as on protocol 89 (see "Empty variable lists" in smart-rules.md). The other lists, and a rule with `EvaluationMode` `OnUniversalTrigger`, were not tested here.
 - **So a script that doesn't parse can go unnoticed** until that trigger. Check it before storing (`script-check.mjs`; `change.mjs` does it by itself). An error stays listed after the script was corrected, until the rule runs well again, and its time is that of the first occurrence.
@@ -48,6 +49,37 @@ Core 2026.1 changed the protocol, the rule types and parts of the script engine.
 - **Group:** `MessageAddDeviceRequest` with `Interface: ""`, `Model: "VirtualUniversalGroup"`, `DeviceTypeId: 0` and the property `GroupSettings` = `{"values": [{"calcvt": 46, "calcfn": 2}, …], "inputs": [{"id": <member>, "calcinfos": [{"req": false, "srcvt": 46, "calcvt": 46}, …]}], "type": 2}` (this one is for blinds: position 46, slope 10, 66). Creating it moves nothing; a command to the group goes to all members, and their own buttons and other groups keep working. Its value is an object with `CalculatedValue`, which the tools print as it is.
 - **Quick action:** `MessageCreateUpdateQuickActionRequest {QuickAction: {Id, Name, Icon, Version: 1, SerializedParameters}}` (an encoded `QuickActionParameters {Actions}`, action mode `Manual`), `MessageRunQuickActionRequest {QuickActionId, InvocationId, SourceId}` (`ResultId` 1 = done), `MessageDeleteQuickActionsRequest {QuickActionIds}`. It can also click a virtual button.
 - **Deleting a device changes the pages it is on:** its section can disappear while the id stays in the content. Look at the dashboards first.
+
+## Manual mode setting
+
+`MessageSetDeviceManualOverrideSettingsRequest` takes `{DeviceIds, ModeId, MinimumMTimeInSeconds}` now. The old fields (`DeviceId`, `Value`, `ValueInSeconds`) get error 3 "No devices" and change nothing. On protocol 89 it is the other way round: use the old fields there (`writing.md`), never these. What a manual change does while a rule holds the device:
+
+| `ModeId` | Effect |
+|---|---|
+| 1 UntilNextAChange | holds until the rules ask for another value (the default) |
+| 2 OverridingAutomaticIsDisabled | refused (`flags=0`) while a rule holds the device, allowed otherwise |
+| 3 UntilEndedByUser | holds, also over changes of the rules |
+| 4 EnabledForTime | holds for the time, then goes back by itself |
+| 5 EnabledForTimeThenUntilNextAChange | holds for the time, and after it until the next change of the rules |
+| 6 ManualActionIsDisabled | always refused |
+| 7 UntilSwitchedToAutomatic | holds over changes of the rules; the end by an action that sets Automatic was not tried |
+
+`MessageSetDeviceManualOverrideStateRequest` (manual mode on and off) is unchanged. `device.mjs` shows the mode of a device; one that was never set has none stored and follows the default.
+
+## Blinds according to the sun (type 3)
+
+The parameters are `BlindsAdjustmentAccordingToSunSmartRuleParameters`, `Version` 12: `BlindsIds`, `LevelMode` (`HeatingCooling` = the fixed `HeatingLevel` / `CoolingLevel`, `SunRayDepth` = computed), `SlopeMode`, times as `"18000s"`, `BrightnessThreshold` as a fraction. The formulas in `device-settings.md` ("Window and sun") still hold: cooling and heating tables, the ray depth, a window facing away and `OffsetBottom`.
+
+- **Blinds with different windows can share a rule.** Each got its own slope when the rule was stored and at the planned times; on 2025.2 they took each other's values.
+- **Not tried:** `Sensitivity` Immediate without a brightness sensor (TapHome says the lost minute tick is fixed), a brightness sensor, a thermostat. Keep avoiding the first one.
+
+## Logs
+
+Core 2025.2 has neither of these logs; `ask.mjs` refuses the requests there.
+
+- **System log:** `MessageGetSystemLogRequest {MaxEntries}` returns the latest lines. `MessageGetSystemLogFilesRequest` lists the files (26 of them, one per 15 minutes, so about 6 hours back). `MessageDownloadSystemLogFilesRequest {Files, BufferSize, AllowRecompressLogs}` starts a download and `MessageGetSystemLogFilesChunkRequest {SessionId, Position, BufferSize}` gets the rest: a zip with the chosen logs, checked by `Md5Hash`. It holds names and values of the house: don't publish it.
+- **Rule log:** only the Lighting controller and the Energy manager write to it (every `LogSubject` is one of theirs). Other rules answer with an empty list, also at the level `Verbose`; use the device log and `why.mjs` for them.
+- **A client must keep reading.** The Core closes a connection that doesn't answer its ping within a few seconds, for example while a script waits in `spawnSync`.
 
 ## Scripts
 
@@ -76,6 +108,7 @@ The reply is `MessageGenericResponse`: flags 1 = handled, 0 = refused, often wit
 On a 2026.1.42819 Core, with TEST objects that were deleted afterwards:
 - **Devices:** adding, renaming and deleting a virtual switch, variable, push button, multi-value switch, thermostat, dimmer, tunable white light and blind; changing their properties; every kind of control in the table above.
 - **Rules:** GenericIfttt with a button, Script, and Delay with a formula condition: creating, editing, disabling, deleting, undo of each, an outdated plan, a broken script. The rules acted as expected.
+- **Later (2026-12-28):** priorities and the pause on one device, the manual mode with all seven settings, the sun rule on three virtual blinds, zones (add, rename, assign a device, delete), value history and a statistic (on, off, delete the values), the system log and the rule log.
 - **Also:** everything in "Rules in the new shape" and in "Default values, groups, quick actions", except that a virtual device couldn't imitate the gap in data for `ChangedTo`, and `MinDuration`, `MaxDuration` and `HysteresisValue` were not tried.
 
 A deleted device leaves its two internal entries in the affecting objects. Everything else that the other files call tested was tested on protocol 89 only: on a newer Core try it on TEST objects first.
