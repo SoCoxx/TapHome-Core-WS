@@ -362,7 +362,7 @@ export function makeDecoder({ classes, enums }) {
         const kf = entry.find((e) => e.f === 1), vf = entry.find((e) => e.f === 2);
         const setKey = LIST_RE.exec(kt)?.[1]; // a set as the key (LightDevice.SupportedCommandTypes): repeated field 1 -> "48,49"
         const k = setKey ? entry.filter((e) => e.f === 1).map((e) => value(setKey, null, e)).join(',')
-          : kf ? value(kt, null, kf) : (enums[kt] ? enums[kt][0] ?? 0 : 0);
+          : kf ? keyText(value(kt, null, kf)) : (enums[kt] ? enums[kt][0] ?? 0 : 0);
         const vv = mapValue(vt, entry, vf);
         putMap((obj[fd.name] ||= {}), k, vv);
       } else if (list) {
