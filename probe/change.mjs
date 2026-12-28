@@ -16,6 +16,7 @@
 //   - a device the rule newly refers to has to exist
 //   - a script or formula has to parse, with the variables the rule defines (unless its previous version didn't either)
 //   - a rule with an empty list of variables gets a warning in the plan, because the Core reports an error for it
+//   - a password that rule.mjs hides (•••) is not stored as if it were the real one, and the plan doesn't show passwords
 //   - apply refuses when the rule changed on the Core after the plan was made
 //   - the Core also stores a script that doesn't parse. When it reports such an error right after storing, apply puts the
 //     previous version back (or deletes the new rule)
@@ -24,7 +25,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as P from './proto.mjs';
 import { WIRE_ORDER } from './schema.mjs';
-import { connect, dec, enc, errorLine, makeRuleDescriber, multiValueStates, ruleScriptOptions, ruleTexts, schema, J } from './lib.mjs';
+import { HIDDEN, connect, dec, enc, errorLine, hideSecrets, isSecret, makeRuleDescriber, multiValueStates, ruleScriptOptions, ruleTexts, schema, J } from './lib.mjs';
 import { deviceValueType, valueRequest } from './action.mjs';
 import { changedValues } from './light.mjs';
 import { checkScript } from './script-parser.mjs';
@@ -167,6 +168,8 @@ export function diff(a, b, at = '', out = []) {
   return out;
 }
 const fields = (a, b) => diff(plain(without(a, [...DERIVED, 'ChangesetId'])), plain(without(b, [...DERIVED, 'ChangesetId'])));
+const shown = (list) => list.map((f) => { const key = f.path.split('/').pop(); return { path: f.path, from: hideSecrets(f.from, key), to: hideSecrets(f.to, key) }; });
+export const hiddenPath = (v, at = '') => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => (x === HIDDEN && isSecret(k) ? `${at}/${k}` : hiddenPath(x, `${at}/${k}`))).find(Boolean) : undefined);
 // the order of map entries on the wire, so that untouched parts stay byte for byte the same
 function copyOrder(from, to) {
   if (!from || !to || typeof from !== 'object' || typeof to !== 'object') return;
@@ -174,6 +177,8 @@ function copyOrder(from, to) {
   for (const k of Object.keys(to)) if (Object.hasOwn(from, k)) copyOrder(from[k], to[k]);
 }
 function encode(rule) {
+  const at = hiddenPath(rule);
+  if (at) refuse(`${at}: "${HIDDEN}" stands for a password that is not shown. Leave it as it is with small edits, or have the user give the real one`);
   let bytes;
   try { bytes = enc.message(rule, 'TriggerModel'); } catch (e) { refuse(`the rule doesn't fit the Core's format: ${e.message}`); }
   const d = diff(plain(rule), plain(dec.message(bytes, 'TriggerModel')));
@@ -234,7 +239,7 @@ function rulePlan(kind, { idx }, { live, rule, bytes, warnings = [], undo = fals
   return {
     kind, target: { id: live?.r.Id ?? 0, name: idx.show(r.Name) }, warnings,
     before: live ? text(idx, live.r) : '', after: rule ? text(idx, rule) : '',
-    fields: rule ? fields(live?.r ?? {}, rule) : [],
+    fields: rule ? shown(fields(live?.r ?? {}, rule)) : [],
     payload: { base: live ? hash(live.b) : null, previous: live?.b.toString('base64') ?? null, bytes: bytes?.toString('base64') ?? null },
   };
 }
@@ -324,7 +329,7 @@ async function applyRule(th, plan) {
     const failed = back.refused || back.error || (previous && !back.stored && 'no confirmation');
     return { ok: false, error: `the Core can't read the script or formula of the rule. ${failed ? `PUTTING THE PREVIOUS STATE BACK FAILED TOO: ${failed}` : 'The previous state was put back.'}`, errors: lines };
   }
-  return { ok: true, id: newId, stored: hash(s.stored.b), differs: fields({ ...s.sent, Id: newId }, s.stored.r), errors: lines };
+  return { ok: true, id: newId, stored: hash(s.stored.b), differs: shown(fields({ ...s.sent, Id: newId }, s.stored.r)), errors: lines };
 }
 
 // ---------- command line ----------

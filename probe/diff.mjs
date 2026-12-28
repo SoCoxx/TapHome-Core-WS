@@ -22,7 +22,7 @@ const dec = makeDecoder(loadSchema());
 
 const J = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? x.toString() : x));
 const IGNORE = new Set(['CurrentValues', 'AggregatedValues', 'RequestsId']);
-const SECRET = /pass|token|secret|Parameter1|salt|AccessKey/i;
+const SECRET = /pass|token|secret|PinHash|ActionConfirmation|Parameter1|salt|AccessKey/i;
 const short = (v) => {
   const s = J(v);
   return s === undefined ? '(none)' : s.length > 100 ? s.slice(0, 97) + '…' : s;

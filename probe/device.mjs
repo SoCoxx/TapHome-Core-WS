@@ -3,11 +3,11 @@
 //   - its settings, scripts, module variables and service attributes (the app's service settings), with their live values
 //   - the debugger's last run of each script (variable values per step)
 //   - for a module, the devices on it with their values; on Modbus also its register record
-// Passwords and user names in the settings are not printed; a script is printed as it is.
+// Passwords, user names and PIN hashes in the settings are not printed; a script is printed as it is.
 //
 // Usage: node device.mjs <device id | name words> [--no-runs]
 //   --no-runs   leave out the scripts' last runs
-import { connect, errorLine, lastRunLines, multiValueStates, ago, thDate } from './lib.mjs';
+import { connect, errorLine, hideSecrets, isSecret, lastRunLines, multiValueStates, ago, thDate } from './lib.mjs';
 import { moduleHealth } from './modbus-health.mjs';
 
 const args = process.argv.slice(2), runs = !args.includes('--no-runs');
@@ -20,7 +20,6 @@ try { d = idx.resolveDevice(query); } catch (e) { console.error(e.message); th.c
 
 const props = d.DeviceProperties || {};
 const isScript = (k, v) => /Script|Formulas/.test(k) || /^(Read|Write)[A-Z]\w*$/.test(k);
-const SECRET = /pass(word|phrase)?$|pwd|token|secret|api_?key|^user(name)?$|login$/i;
 const NOISE = /^(ZoneId|CategoryId|HardwareParentId|IconId|IsIgnored|DeviceType|Value\d+(Index|Name|IconId)|ValueDescriptionsSerialized|O(n|ff)State(IconId|SerializedIcon)|SerializedIcon|ID|Name|Model|SerialNumber|PropertiesVersion)$/; // shown elsewhere, or only for the app's looks
 const block = (text, pad = '    | ') => text.split(/\r?\n/).map((l) => `${pad}${l}`).join('\n');
 const parse = (v) => { try { const x = JSON.parse(v); return x && typeof x === 'object' ? x : null; } catch { return null; } };
@@ -51,7 +50,7 @@ if (states.length) console.log(`  states: ${states.map((s) => `${s.value}=${idx.
 for (const [k, v] of plain) {
   const o = parse(v);
   if (o && !Object.keys(o).length) continue;
-  console.log(SECRET.test(k) ? `  ${k}: (set, not shown)` : o ? `  ${k}:\n${block(Object.entries(o).map(([n, x]) => (Array.isArray(o) ? '' : `${n}: `) + JSON.stringify(x)).join('\n'))}` : `  ${k}: ${idx.show(String(v))}`);
+  console.log(isSecret(k) ? `  ${k}: (set, not shown)` : o ? `  ${k}:\n${block(Object.entries(hideSecrets(o)).map(([n, x]) => (Array.isArray(o) ? '' : `${n}: `) + JSON.stringify(x)).join('\n'))}` : `  ${k}: ${idx.show(String(v))}`);
 }
 
 // ---------- service attributes ----------

@@ -75,6 +75,16 @@ export const connIds = (c) => [...new Set([
   ...Object.values(c?.AggregatedConnections?.Connections || {}).flatMap((m) => Object.values(m || {}).flat()),
 ])].filter((x) => typeof x === 'number');
 
+// Passwords, the alarm's code, user names and PIN hashes (a short PIN can be found from its hash) are not printed. HIDDEN
+// stands in their place, and change.mjs refuses to store it.
+export const HIDDEN = '•••';
+export const isSecret = (key) => /pass(word|code|phrase)?$|pwd|token|secret|api_?key|^user(name)?$|login$|PinHash$/i.test(key);
+export function hideSecrets(v, key = '') {
+  if (Array.isArray(v)) return v.map((x) => hideSecrets(x, key));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hideSecrets(x, k)]));
+  return v != null && v !== '' && isSecret(key) ? HIDDEN : v;
+}
+
 // generic, type-independent rule summary (used by export.mjs for smartrules.txt). devName(id) -> '12 "Name"'
 export function makeRuleDescriber(devName) {
   function describeRequest(q) { // ValueLogTypeValueRequest
@@ -104,7 +114,7 @@ export function makeRuleDescriber(devName) {
   const when = (s = {}) => { const o = (s.TimeOffset ?? 0) | 0; return `day ${s.Day ?? 0} ${/^Sun/.test(s.OffsetFrom) ? `${s.OffsetFrom}${o ? ` ${o > 0 ? '+' : ''}${+(o / 60).toFixed(1)} min` : ''}` : clock(`${o}s`)}`; };
   // *Ids / *Id fields name devices, *Actions fields hold ActionModel lists
   return function describeRule(r) {
-    const tp = r.TriggerParameters || {};
+    const tp = hideSecrets(r.TriggerParameters || {});
     const lines = [`#${r.Id} ${r.Name}  [${r.TriggerParameters?.$type?.replace(/(Trigger|SmartRule)Parameters$/, '') ?? `type ${r.TriggerTypeId}`}]${r.IsEnabled ? '' : '  (disabled)'}`];
     for (const [k, v] of Object.entries(tp)) {
       if (k === '$type') continue;

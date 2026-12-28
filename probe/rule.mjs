@@ -6,7 +6,8 @@
 //
 // Usage: node rule.mjs <rule id | name words> [--definition]
 //   --definition   only the stored definition as JSON, without the fields the Core derives (see change.mjs)
-import { J, connect, connIds, writingRules, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
+// Passwords, such as the code of an alarm rule, are shown as •••.
+import { J, connect, connIds, hideSecrets, writingRules, ruleTexts, ruleVariables, lastRunLines, errorLine } from './lib.mjs';
 
 const args = process.argv.slice(2), definition = args.includes('--definition');
 const query = args.filter((a) => a !== '--definition').join(' ');
@@ -19,7 +20,7 @@ try { r = idx.resolveRule(query); } catch (e) { console.error(e.message); th.clo
 
 if (definition) {
   const { TriggerInputs, LimitingConditionInputs, Priorities, ChangesetId, ...d } = r;
-  console.log(J(d, 1));
+  console.log(J(hideSecrets(d), 1));
   th.close();
   await new Promise(() => {}); // close() ends the process
 }
