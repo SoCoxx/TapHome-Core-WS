@@ -264,6 +264,10 @@ export function makeDecoder({ classes, enums }) {
   // {ButtonPressed: [116,160,117]}). Collect every field-2 entry instead of only the first.
   // A map-typed map value (DeviceBase.AggregatedValues = Dictionary<ValueLogType, Dictionary<int,float>>) is the
   // same: each inner {1:key,2:value} entry is one repeated field 2 (verified by byte round trip of the reconnect).
+  // A map key can itself be a message (Dictionary<DeviceValueAggregation, HashSet<int>>). A JS object key is a
+  // string, so keep such a key as JSON; String(object) would give "[object Object]" and lose it.
+  const keyText = (k) => (k && typeof k === 'object' ? JSON.stringify(k) : k);
+
   function mapValue(vt, entryFields, vf) {
     vt = vt.replace(/\?$/, '');
     const innerMap = MAP_RE.exec(vt)?.[1];
@@ -273,7 +277,7 @@ export function makeDecoder({ classes, enums }) {
       for (const e of entryFields.filter((q) => q.f === 2 && q.wt === 2)) {
         const ef = readFields(e.v);
         const kf = ef.find((q) => q.f === 1), vf2 = ef.find((q) => q.f === 2);
-        putMap(o, kf ? value(ikt, null, kf) : 0, mapValue(ivt, ef, vf2));
+        putMap(o, kf ? keyText(value(ikt, null, kf)) : 0, mapValue(ivt, ef, vf2));
       }
       return o;
     }
@@ -302,7 +306,7 @@ export function makeDecoder({ classes, enums }) {
       for (const e of readFields(x.v).filter((e) => e.f === 1)) {
         const ef = readFields(e.v);
         const kf = ef.find((q) => q.f === 1), vf = ef.find((q) => q.f === 2);
-        putMap(o, kf ? value(kt, null, kf) : 0, mapValue(vt, ef, vf));
+        putMap(o, kf ? keyText(value(kt, null, kf)) : 0, mapValue(vt, ef, vf));
       }
       return o;
     }
@@ -490,6 +494,7 @@ export function makeEncoder({ classes, enums }, { strict = false } = {}) {
   function mapKey(kt, k) {
     if (enums[kt]) return /^-?\d+$/.test(k) ? Number(k) : enumNum(kt, k); // unnamed enum values decode as numbers
     if (kt === 'bool') return k === 'true';
+    if (classes[kt] && String(k).startsWith('{')) return JSON.parse(k); // a message key, decoded to JSON
     return k; // numeric strings become BigInt in scalarRaw; strings/Guids stay strings
   }
   function mapEntries(f, inner, obj) {
