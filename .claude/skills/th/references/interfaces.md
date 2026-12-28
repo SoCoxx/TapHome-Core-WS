@@ -31,6 +31,45 @@ MQTT Broker and Packet Parser MQTT modules have their own file (`mqtt.md`), and 
 - **Device variables** (`CustomDeviceVariables`, Modbus devices): the same JSON list on a single device, `null` when unused. The device's read and write scripts share them, so a write script can leave a value for the next reads without any change to the module. Tested 2026-12-26 on a Modbus switch: added in one `MessageUpdateDevicePropertiesRequest` together with both scripts, the write script assigned them and the next read used the values. They start again from `NumericValue`/`StringValue` when the device restarts, which includes saving its scripts. `NOW()` `TICKS` (ms) fits into a numeric one. `script-check.mjs` needs their names in `--vars`.
 - **"Save as template"** (Modbus and Packet Parser modules) builds an XML file in the app from the module and its devices; nothing is sent to the Core.
 
+### A register that is a command on write and a state on read
+
+On some devices (heat pumps, for example) a write to a register only starts something, and for the next 10-30 s a read still returns the old state. In the app the switch goes on, off and on again by itself.
+
+- **How to recognise it:** in the device log (`why.mjs <device> --log 40`) every change from the app is followed within a few seconds by the opposite change from the device (`ByDeviceOrDirectLink`), and later by the requested value again.
+- **The cure** is to ignore what the device reports for a while after a write. Choose a time longer than the longest delay in the log (60000 ms below). If the device refuses the command, the app shows the real state only after that time.
+- **Core 2026.1 (protocol 90+), a switch:** one line at the end of the write script; the read script stays as it is.
+
+  ```
+  MODBUSW(H, 37, Bool, St);
+  DEBOUNCE(St, 60000);
+  ```
+
+- **Core 2025.2, and thermostats on any version:** `DEBOUNCE` doesn't exist before protocol 90, and on a Modbus thermostat (`Se`) it ran without an error but held nothing. Use two numeric device variables instead (`CustomDeviceVariables`, above), here `requested` and `holdUntil`, both starting at 0.
+
+  Write script:
+
+  ```
+  VAR now := NOW();
+  MODBUSW(H, 37, Bool, St);
+  requested := St;
+  holdUntil := now.TICKS + 60000;
+  ```
+
+  Read script:
+
+  ```
+  VAR state := MODBUSR(H, 37, Bool);
+  VAR now := NOW();
+  IF now.TICKS < holdUntil
+     RETURN(requested);
+  ELSE
+     RETURN(state);
+  END
+  ```
+
+- **Set `StartupValueSource` to `ReadFromDevice`** on such a device. Otherwise saving the scripts can send the command again (see "Saving a script can write to the hardware" in `writing.md`).
+- **Tested** on a Modbus switch by real use from the app: both forms removed the flicker, the variables on 2025.2 and `DEBOUNCE` on 2026.1. The variables on a thermostat were stored and read correctly, but the hold itself hasn't been seen there yet.
+
 ### Scanning for new devices (long-running task)
 
 The TCP/UDP/serial integration, Daikin, ZigBee and OneWire pages find devices with the app's `FindNewDevicesPage`:

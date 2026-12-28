@@ -119,6 +119,7 @@ Core 2025.2 has neither of these logs; `ask.mjs` refuses the requests there.
 ## Scripts
 
 - **`IF` over Null is an error** (`Cannot cast 'Null' to 'Bool'`); 2025.2 took Null as false. It hits read scripts that test whether something was found, for example `IF arr[i]` or a value missing from a JSON. Test with `ISNULL(x)` first. After an upgrade look for devices with this error (`problems.mjs`).
+- **`DEBOUNCE(variable, ms)`** is new (protocol 90). In the write script of a switch it makes the Core ignore what the device reports for that time. On a Modbus thermostat (`Se`) it had no effect. When to use it, and what to do on 2025.2: "A register that is a command on write and a state on read" in `interfaces.md`.
 - **A Script rule knows only its own variables.** `TriggerVariable` and `LastState` are "Unknown variable or constant" there. Formula and Equation rules still have `LastState`.
 
 ## Control
