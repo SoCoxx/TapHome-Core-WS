@@ -20,7 +20,7 @@ cd "<clone>"
 node probe/<tool>.mjs ...
 ```
 
-- **`config.json`** holds the Core's IP address and the local admin login. Never print, copy or commit the file, and don't ask for or paste the credentials into the conversation; the user types them into the file.
+- **`config.json`** holds the Core's IP address and the local admin login. Never print, copy or commit the file, and don't ask for or paste the credentials into the conversation; the user types them into the file. In this repository `.claude/settings.json` blocks the usual ways to read or edit it and `.session.json`; don't look for a way around that.
 - Pipe output through `grep -viE "token|password|Parameter1"` so credentials and access tokens never reach the conversation. (`Parameter1` of the exposed-API interface holds the TapHome API token.)
 - **Talk to the user with the app's names.** The app shows no device or rule ids. Unnamed rules show translated: `${smartrule_name_…}` keys are listed in `references/smart-rules.md`.
 - **`out/`** (gitignored) holds generated data:
@@ -44,7 +44,7 @@ node probe/<tool>.mjs ...
 
 Run this when the skill is invoked with `auth`, or when the user asks to set up or connect to their Core:
 
-1. **Config.** If `config.json` doesn't exist, copy `config.example.json` to it. Ask the user to fill in `host` (the Core's IP), `username` and `password` (a local Core user with admin rights, not a TapHome cloud account) and to tell you when it's saved. Don't read the values back to them.
+1. **Config.** If `config.json` doesn't exist, ask the user to copy `config.example.json` to `config.json` themselves; don't create or open the file. Ask them to fill in `host` (the Core's IP), `username` and `password` (a local Core user with admin rights, not a TapHome cloud account) and to tell you when it's saved. Don't read the values back to them.
 2. **Run** `node probe/auth.mjs 2>&1 | grep -viE "token"`. It logs in once to check the settings and stores the session in `.session.json` (gitignored), which every tool reuses, so later runs don't log in again. The TapHome app isn't needed.
 3. **Read the outcome:**
    - **"login failed":** the username or password is wrong, or the user is a cloud account. Ask the user to fix `config.json`. Don't retry in a loop, because repeated failed logins may lock the user. If the password is certainly right, TapHome may have changed the password salt: `node probe/auth.mjs <dll>` takes it from the app's `TapHome.Core.Lib.Common.dll`.

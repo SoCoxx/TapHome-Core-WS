@@ -72,7 +72,7 @@ Don't commit the decompiled folder. The client assembly (`TapHome.Client.Desktop
 
 The repository includes a Claude Code skill in [.claude/skills/th/](.claude/skills/th/SKILL.md). It teaches Claude which tool to use for which question, the request formats, and a safety routine: Claude researches and dry-runs a change, then presents a plan and waits for your approval before anything is written.
 
-- **In this repository:** open Claude Code in the clone; the skill is available automatically.
+- **In this repository:** open Claude Code in the clone; the skill is available automatically. `.claude/settings.json` keeps Claude from reading or editing `config.json` and `.session.json` in the usual ways (file tools, `cat`, `Get-Content` and the like). It guards against accidents and is not a sandbox: a script can still open the files, and the rules apply only when Claude Code is started in the clone.
 - **From any folder:** copy (or link) `.claude/skills/th` to `~/.claude/skills/`, and set the environment variable `TAPHOME_CORE_WS` to the clone's path so the skill can find the tools.
 - **Inside the TapHome Windows app:** [TapHome-Claude](https://github.com/SoCoxx/TapHome-Claude) adds a "✦ Claude" button and a chat window to the app. Each message runs Claude Code with this skill in the clone, and writes to the Core stay off until you allow them in the window.
 

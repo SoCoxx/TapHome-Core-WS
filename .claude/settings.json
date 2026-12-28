@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(config.json)",
+      "Read(.session.json)",
+      "Edit(config.json)",
+      "Edit(.session.json)",
+      "Bash(cat *config.json*)",
+      "Bash(head *config.json*)",
+      "Bash(tail *config.json*)",
+      "Bash(less *config.json*)",
+      "Bash(more *config.json*)",
+      "Bash(cat *.session.json*)",
+      "Bash(head *.session.json*)",
+      "Bash(tail *.session.json*)",
+      "Bash(less *.session.json*)",
+      "Bash(more *.session.json*)",
+      "Bash(grep *config.json)",
+      "Bash(rg *config.json)",
+      "Bash(sed *config.json)",
+      "Bash(awk *config.json)",
+      "Bash(jq *config.json)",
+      "Bash(grep *.session.json)",
+      "Bash(rg *.session.json)",
+      "Bash(sed *.session.json)",
+      "Bash(awk *.session.json)",
+      "Bash(jq *.session.json)",
+      "PowerShell(Get-Content *config.json*)",
+      "PowerShell(Select-String *config.json*)",
+      "PowerShell(Format-Hex *config.json*)",
+      "PowerShell(Get-Content *.session.json*)",
+      "PowerShell(Select-String *.session.json*)",
+      "PowerShell(Format-Hex *.session.json*)"
+    ]
+  }
+}
