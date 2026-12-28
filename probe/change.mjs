@@ -12,6 +12,7 @@
 //
 // Unlike rule-edit.mjs and rules-full.mjs, this one works on any rule. What keeps it safe:
 //   - the rule is encoded strictly, and has to decode back to what was asked for (order of keys and default values aside)
+//   - a rule this client can't read completely is neither changed nor deleted (lossless.mjs); an undo is still possible
 //   - a device the rule newly refers to has to exist
 //   - a script or formula has to parse, with the variables the rule defines (unless its previous version didn't either)
 //   - a rule with an empty list of variables gets a warning in the plan, because the Core reports an error for it
@@ -226,8 +227,8 @@ function liveRule(th, q) {
   const { Id } = resolve(() => th.idx.resolveRule(String(q)));
   return liveRules(th.conf).find((x) => x.r.Id === Id);
 }
-function rulePlan(kind, { idx }, { live, rule, bytes, warnings = [] }) {
-  if (live && !readsLosslessly(schema, live.b)) refuse(LOSSY);
+function rulePlan(kind, { idx }, { live, rule, bytes, warnings = [], undo = false }) {
+  if (live && !undo && !readsLosslessly(schema, live.b)) refuse(LOSSY); // an undo sends the stored bytes back or deletes a rule made here
   const r = rule ?? live.r;
   if (rule && rule.IsEnabled) warnings.push('evaluated_now'); // the Core may evaluate a rule once as soon as it is stored
   return {
@@ -276,10 +277,10 @@ function planUndo(th, { plan, result }) {
   const live = liveRules(th.conf).find((x) => x.r.Id === result.id);
   if (!live || (plan.kind === 'create_rule' && th.idx.show(live.r.Name) !== plan.target.name)) refuse('the rule no longer exists');
   const warnings = result.stored && hash(live.b) !== result.stored ? ['changed_since'] : [];
-  if (plan.kind === 'create_rule') return rulePlan('delete_rule', th, { live, warnings });
+  if (plan.kind === 'create_rule') return rulePlan('delete_rule', th, { live, warnings, undo: true });
   const rule = dec.message(previous, 'TriggerModel');
   if (!fields(live.r, rule).length) refuse('the rule already has its previous version');
-  return rulePlan('update_rule', th, { live, rule, bytes: previous, warnings });
+  return rulePlan('update_rule', th, { live, rule, bytes: previous, warnings, undo: true });
 }
 
 const ruleErrors = async (th, TriggerId) => (await th.ask({ $type: 'MessageGetTriggerErrorsRequest', TriggerId }))?.TriggerErrors || [];
