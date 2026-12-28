@@ -58,6 +58,9 @@ Tested on 2026.1 with TEST devices (2026-12-28). `T(id, v…)` is a device trigg
 | 22 Presence simulation | `PresenceSimulationSmartRuleParameters` | as before |
 | 41 Sequencer | `SequencerSmartRuleParameters` | `Steps` [{Name, Actions, Duration}] as a list, `FinishActions`, `SequencerMode`, `StartTriggers`/`StopTriggers` in the trigger shape above |
 | 47 Wind protection (instead of 42 and 10000) | `ProtectBlindsFromWindSmartRuleParameters` | `WindSpeedSensorTrigger` T(id, 14), `StrongWindActiveAction`/`MildWindActiveAction` with `ActionOperationMode` `Safety`, `BackToNormalTime`, `ProtectionMode` |
+| 2 Alarm | `AlarmSmartRuleParameters` | `AlarmTrigger` T(id, 19), `SensorTriggers` [T(id, 51), T(id, 44)], `ExitDelay`, `ExitDelayBeeps`, `ExitDelayActions`, `ReactivationDelay`, `BeepClientDeviceIds` (a list), `Password`; `AlarmPhases` [{Name, InfoText, Duration, Beeps, Actions}] with switching and notifications together in `Actions` |
+| 30 Simple alarm | `SimpleAlarmSmartRuleParameters` | `AlarmSwitchTrigger` T(id, 48), `SensorTriggers`, `Actions` (new), `StartDelay`, `IgnoreInitialDevices` |
+| 43 Access | `AccessSmartRuleParameters` | `AccessDeviceTriggers` [T(id, 70)] instead of `AccessDeviceIds`; the action lists as before |
 | 51 Energy manager (new) | `EnergyManagerSmartRuleParameters` | `MasterMeterDeviceTrigger` T(id, 60), `PowerSetPoint` (W), `LoadOutputs` [{DeviceTrigger, ActiveTimes, SwitchOnPower, SwitchOffPower, RatedPower, PreparationTime, MinRuntime}] |
 
 Thresholds, curves and results were the same as on 2025.2, except for these differences. Tell the user about them when such a rule is written or came over with an upgrade:
@@ -66,6 +69,10 @@ Thresholds, curves and results were the same as on 2025.2, except for these diff
 - **Allow entry doesn't hold the blind.** It moves the blind up once, when the contact opens (status `AppliedOnce`). While the door is still open, a rule with a **lower** priority that asks for a new position moves the blind down; on 2025.2 it stayed up. A person can be locked out: limit the other rules of that blind with a condition on the same contact.
 - **After closing, the blind goes back only if another rule holds a position for it.** A position set by hand isn't restored, with or without `RolldownDelay`; 2025.2 put it back.
 - **Wind protection acts from the threshold itself** (50 at a threshold of 50; 2025.2 only above it) and refuses manual moves while the wind is strong (`flags=0`). After the wind drops the position is held for `BackToNormalTime`, but moving by hand is allowed.
+- **Alarm (2):** the names of the sensors are put in place of `SensorNames` in `InfoText` (2025.2: `$SENSORS$`); the notifications of a phase know `SensorNames` and `AlarmPhaseName` in their scripts. `Beeps`, `PasswordOnArm` and `PasswordOnDisarm` are true when they are left out.
+- **The alarm's own messages to the app are limited** to 10 per rule and hour (arming, each phase and each end count; 2025.2 doesn't limit them). After about two alarms in an hour the app no longer gets the countdown and the phases. Switching goes on, and each notification in a phase's `Actions` has a limit of its own.
+- **Simple alarm (30)** has its own actions and doesn't take them back when it is disarmed (`rule-types.md`).
+- **Alarm state (1), Emergency alarm (9) and Doorbell (44) can't be stored** (`ErrorCode` 16), nor can the old parameter classes of types 2 and 30.
 - **Energy manager:** loads went on one after another in the order of the list (6 s after storing, then 10 s), and off in the opposite order when the surplus was gone. `MessageGetSmartRuleLogRequest` shows why.
 
 ## Virtual devices
@@ -83,6 +90,8 @@ The Core reads a duration or date without a unit as ticks, 2025.2 as days. A val
 - **Default value of a device:** property `SerializedDefaultValuesSettings` = `{"Settings": {"48": {"DefaultValueType": 1, "ConcreteValue": false}}}` (the key is the value type). It applies when no rule holds the value, and replaces a KeepDefaultValues rule. It stops an endless pulse whose rule got limited, and doesn't end manual mode.
 - **Group:** `MessageAddDeviceRequest` with `Interface: ""`, `Model: "VirtualUniversalGroup"`, `DeviceTypeId: 0` and the property `GroupSettings` = `{"values": [{"calcvt": 46, "calcfn": 2}, …], "inputs": [{"id": <member>, "calcinfos": [{"req": false, "srcvt": 46, "calcvt": 46}, …]}], "type": 2}` (this one is for blinds: position 46, slope 10, 66). Creating it moves nothing; a command to the group goes to all members, and their own buttons and other groups keep working. Its value is an object with `CalculatedValue`, which the tools print as it is.
 - **Quick action:** `MessageCreateUpdateQuickActionRequest {QuickAction: {Id, Name, Icon, Version: 1, SerializedParameters}}` (an encoded `QuickActionParameters {Actions}`, action mode `Manual`), `MessageRunQuickActionRequest {QuickActionId, InvocationId, SourceId}` (`ResultId` 1 = done), `MessageDeleteQuickActionsRequest {QuickActionIds}`. It can also click a virtual button.
+- **PIN of a quick action:** `ActionConfirmation {Type: "Confirm" | "PinCode", PinHash, UnlockDurationInSeconds}`. The Core checks it. Without a PIN `ResultId` is 9 (ConfirmationRequired), with a wrong one 10, and after 5 wrong ones 11 (PinBlocked) for 5 minutes, also for the right PIN. For `UnlockDurationInSeconds` after a right PIN none is needed. A quick action that controls a device with a PIN takes that PIN over.
+- **PIN of a device** (property `SerializedActionConfirmationSettings`, new on 2026.1): **only the app asks for it.** A control request over the protocol went through without it. So treat such a device as one the user wants to confirm: ask before switching it. `PinHash` is a plain SHA-256 of the PIN, which anyone can turn back into a short PIN in moments, and it is in the device's properties. Never print it. `device.mjs` shows ••• instead; `ask.mjs` and the exported files hold it as it is.
 - **Deleting a device changes the pages it is on:** its section can disappear while the id stays in the content. Look at the dashboards first.
 
 ## Manual mode setting
@@ -146,11 +155,12 @@ On a 2026.1.42819 Core, with TEST objects that were deleted afterwards:
 - **Rules:** GenericIfttt with a button, Script, and Delay with a formula condition: creating, editing, disabling, deleting, undo of each, an outdated plan, a broken script. The rules acted as expected.
 - **Later (2026-12-28):** priorities and the pause on one device, the manual mode with all seven settings, the sun rule on three virtual blinds, zones (add, rename, assign a device, delete), value history and a statistic (on, off, delete the values), the system log and the rule log.
 - **Rule types (2026-12-28):** the ten in "Parameters of the other rule types", each created and watched doing its work, and the values of virtual temperature, wind and contact sensors.
-- **Access week plans** (`writing.md`): add, slots, rename, delete. No links to cards or readers.
+- **Access week plans** (`writing.md`): add, slots, rename, delete.
+- **Alarms and access (2026-12-28, on an empty 2026.1 Core on a PC, without the real modules):** the rules Alarm, Simple alarm and Access with their actions; cards, PIN codes, learning, identifying, copying, links, plan priorities and all results of a reader but 2 (`access-control.md`); the PIN of a device and of a quick action. Notifications were not delivered there, only seen in the Core's log.
 - **Also:** everything in "Rules in the new shape" and in "Default values, groups, quick actions", except that a virtual device couldn't imitate the gap in data for `ChangedTo`, and `MinDuration`, `MaxDuration` and `HysteresisValue` were not tried.
 
 A deleted device leaves its two internal entries in the affecting objects. Everything else that the other files call tested was tested on protocol 89 only: on a newer Core try it on TEST objects first.
 
 The new client was also tested against a 2025.2 Core (protocol 89): login, the whole configuration, control of all eight kinds of device, and creating, editing, deleting and restoring a Script rule. On 2026-12-28 again, on an empty 2025.2 Core on a PC: all reading tools, adding virtual devices and setting their values, creating Hysteresis, Allow entry and Formula rules (a delay of one day included) and watching them work, and access week plans.
 
-**Not tried on 2026.1:** the alarm rules, adding devices on real interfaces, and access cards, PINs and links.
+**Not tried on 2026.1:** adding devices on real interfaces, and a real card reader with a keypad (how the module itself reads a card or a PIN).

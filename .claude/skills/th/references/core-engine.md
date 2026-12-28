@@ -62,7 +62,7 @@ This matches what was seen live: a second Switch rule on the same output got 41 
 
 ### Notifications (`NotifyAction`)
 
-- **Throttle.** At most 10 notifications per rule and action in any sliding hour. Every attempt is counted, including the rejected ones. A rejected one is dropped and the Core logs "Throttler rejected sending". `Silent` notifications are not throttled.
+- **Throttle.** At most 10 notifications per rule and action in any sliding hour. Every attempt is counted, including the rejected ones. A rejected one is dropped and the Core logs "Throttler rejected sending". `Silent` notifications are not throttled on 2025.2; on 2026.1 they are, which limits the alarm's own messages (`new-core.md`).
 - **Sending.** The Core does two things:
   - It broadcasts `MessagePushNotificationBroadcast` to the receivers' open sessions. For receivers named by `ReceiverDeviceIds` it sends `BroadcastPushNotification` to those client devices instead.
   - It sends the same notification through TapHome's cloud.

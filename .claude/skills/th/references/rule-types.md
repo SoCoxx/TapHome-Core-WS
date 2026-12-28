@@ -160,6 +160,8 @@ Format: `TriggerTypeId` and enum name, the Slovak name the app shows for an unna
 ### 1 AlarmStateTrigger — „Zmena stavu alarmu“
 `AlarmStateTriggerParameters`
 
+Core 2026.1 refuses to store this type (`ErrorCode` 16). Use a Condition (46) on the alarm's `AlarmState` there (`ValueEquals` with 2 for armed, 0 for disarmed; tested).
+
 - 1 `ArmedActions`: List<ActionModel> (hold or one-time, default [])
 - 2 `DisarmedActions`: List<ActionModel> (hold or one-time, default [])
 - 3 `AlarmId`: int?
@@ -188,7 +190,12 @@ How it runs (from the Core's source, tested live with a virtual alarm, motion se
 - **Away → Home** takes back the actions of the phases that ran and sets Disarmed.
 - **`AlarmActiveDeviceCount`** is the number of sensors active right now, also while disarmed, so it shows an open window before arming.
 - **`$SENSORS$`** in a phase's `InfoText` and in its notifications' title and message is replaced by the names of the sensors that tripped (not checked live).
-- `Passcode` is in the rule's parameters in plain text. Never print it.
+- **The passcode protects only the app.** Neither Core checks it: over the protocol the alarm was armed and disarmed without it on 2026.1, and the rule's code has no such check on 2025.2. So a rule, a tool or another client can disarm the alarm without the code.
+- `Passcode` (2026.1: `Password`) is in the rule's parameters in plain text, for every client that can read the rules. Never print it. `rule.mjs`, `why.mjs` and the plans of `change.mjs` show •••; `ask.mjs` and the exported files hold it as it is.
+
+On 2026.1 (tested 2026-12-28 with virtual devices, parameters in `new-core.md`) it runs the same way. Also seen there:
+- **A second sensor during the phases** changes nothing: they run on and don't start again. After the last phase a sensor that hasn't tripped yet starts them at once, a sensor that did only after `ReactivationDelay`.
+- **After a restart of the Core** the alarm goes on: the exit delay ends on time and the phases continue. **After a power cut it can come back in an older state**, armed or disarmed, because the Core writes values to disk only every 10 minutes and after changes of the configuration. An alarm disarmed just before the cut came back armed, and one armed just before it came back disarmed. After a power cut check the alarm's mode.
 
 ### 3 BlindsAccordingToSunTrigger — „Prispôsobovanie žalúzií podľa slnka“
 `BlindsAdjustmentAccordingToSunTriggerParameters`
@@ -266,7 +273,7 @@ No editor page in the app (old or internal type).
 - 1 `SensorsIds`: List<int>
 - 2 `AlarmStateSwitchId`: int?
 
-The app no longer offers this type for new rules. Its notification works as in Simple alarm (30): fixed, audible, to everyone. It has no start delay. From the source, not tripped live.
+The app no longer offers this type for new rules, and Core 2026.1 refuses to store it (`ErrorCode` 16). Its notification works as in Simple alarm (30): fixed, audible, to everyone. It has no start delay. From the source, not tripped live.
 
 ### 10 EquithermicRegulationTrigger — „Ekvitermická regulácia“
 `EquithermicRegulationTriggerParameters`
@@ -511,11 +518,18 @@ Tested live on protocol 89 (`ReduceHeatingSmartRuleParametersV10`, default prior
 - 3 `SensorsIds`: List<int>
 - 4 `AlarmStateSwitchId`: int?
 
-From the source, not tripped live, because **every alarm notifies all users on all their phones, audibly**. The notification is fixed ("Alarm", tripped by …); receivers, sound and text can't be set in the rule. Don't test it without telling everybody first.
+**This is the rule of 2025.2; on 2026.1 it has its own actions (below).** From the source, not tripped live, because **every alarm notifies all users on all their phones, audibly**. The notification is fixed ("Alarm", tripped by …); receivers, sound and text can't be set in the rule. Don't test it without telling everybody first.
 
 - `AlarmStateSwitchId` arms it. After `StartDelay` it also reports sensors that are already open, unless `IgnoreInitialDevices` is set.
 - It only notifies, it switches nothing. For a siren or other actions use Alarm (2).
 - Default priority 90.
+
+On 2026.1 (tested 2026-12-28 with virtual devices, parameters in `new-core.md`):
+- **`Actions` says what happens**, switching as well as notifications with their own receivers and texts. Without actions the rule does nothing.
+- **Disarming doesn't take the actions back.** A siren that the rule switched on stays on after the arming switch is off. Either let it go off by itself with one PWM cycle, `TimerParameters` `{Type: "PWM", Parameters: {OnDurationMs, OffDurationMs, NumberOfCycles: 1, OnValue: true, OffValue: false, HoldAtTheEnd: false}}`; without `HoldAtTheEnd: false` the pulse repeats until disarming, and `Type` `Duration` doesn't switch off at all. Or use Alarm (2), which takes its actions back.
+- **Every sensor trips separately,** and again only after it has calmed down.
+- With `IgnoreInitialDevices` a window open at arming is left out until it is closed. Without it, it trips as soon as `StartDelay` is over.
+- In a rule with several scripted notifications only the first one gets `SensorNames` (from the source).
 
 ### 31 SunEventTrigger — „Východ / západ slnka“
 No editor page in the app (old or internal type).
@@ -670,8 +684,15 @@ Tested live on protocol 89 (`SequencerSmartRuleParametersV13`, Version 13, defau
 - 6 `SelectiveAccessGrantedActions`: List<SelectiveAccessAction> (one-time only)
 - 7 `OtherAccessDeniedActions`: List<ActionModel> (one-time only)
 
+How it runs (tested on 2026.1 on 2026-12-28 with a simulated reader, parameters in `new-core.md`; the results are explained in `access-control.md`):
+- **Every read runs the actions again,** also the same result twice in a row.
+- **`SelectiveAccessGrantedActions`** (for chosen cards) run together with `AccessGrantedActions`, not instead of them.
+- **`OtherAccessDeniedActions`** ran for an unknown card, an unknown PIN and a disabled card. By the source a wrong PIN and a missing plan belong here too. A lost and an expired card have their own lists and don't run this one.
+
 ### 44 DoorBellTrigger
 `DoorBellTriggerParameters`
+
+Core 2026.1 refuses to store this type (`ErrorCode` 16). A Condition (46) on the door station should do the same (not tried).
 
 - 1 `DoorBellDeviceIds`: List<int>
 - 2 `DoorBellRingingActions`: List<ActionModel> (hold or one-time)
