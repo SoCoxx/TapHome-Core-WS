@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./config.json)",
+      "Read(./.session.json)",
+      "Edit(./config.json)",
+      "Edit(./.session.json)",
+      "Bash(*config.json*)",
+      "Bash(*.session.json*)"
+    ]
+  }
+}

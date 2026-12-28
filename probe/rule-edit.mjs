@@ -21,6 +21,7 @@ import * as P from './proto.mjs';
 import { loadSchema, makeDecoder, makeEncoder, WIRE_ORDER } from './schema.mjs';
 import { openSession } from './session.mjs';
 import { loadConfig } from './config.mjs';
+import { readsLosslessly, LOSSY } from './lossless.mjs';
 
 const cfg = loadConfig();
 const [, , cmd, idArg, ...flags] = process.argv;
@@ -103,6 +104,7 @@ if (cmd === 'pull') {
 } else if (cmd === 'push') {
   if (!existsSync(origPath) || !existsSync(jsonPath)) { console.error(`pull ${id} first`); done(1); }
   else if (!live.b.equals(readFileSync(origPath))) { console.error('[abort] the rule changed on the Core since pull - pull again and redo the edit'); done(1); }
+  else if (!readsLosslessly(schema, live.b)) { console.error(`[abort] ${LOSSY}`); done(1); }
   else {
     const edited = JSON.parse(readFileSync(jsonPath, 'utf8'));
     let ok = true;
