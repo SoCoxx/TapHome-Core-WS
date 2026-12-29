@@ -53,6 +53,8 @@ if (agg === 'raw' && hours > 5 && !cloud) console.log('! the Core keeps raw valu
 
 // the request carries the ValueLogType as its number (ValueTypeId, uint) since the 2026.1 schema
 function valueTypeId(name) {
+  const own = dev.CurrentValues?.[name]?.ValueTypeId; // the only source for a combined type of Core 2026.1, e.g. RealTemperatureSetPoint = 12293
+  if (own) return own;
   const e = Object.entries(loadSchema().enums.ValueLogType || {}).find(([, v]) => v === name);
   if (!e) throw new Error(`unknown ValueLogType ${name}`);
   return Number(e[0]);

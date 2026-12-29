@@ -24,7 +24,7 @@ The request is `MessageDeviceValueHistoryDataRequest {DeviceId, ValueTypeId, Val
   - The functions are CurrentValue, Min, Max, Avg, Count, SumOrIntegral and Derivate.
 - **Retention on the Core:** raw about 5 h, hourly about 8 days, daily and monthly 1 year. Daily buckets start at local midnight.
 - **Older data is in the TapHome cloud.** `history.mjs --cloud` reads it the way the app does (cloud up to `LastHistoryCloudFlushOnTUtc`, the Core after it), with the TapHome account from `config.json`; the code is `probe/cloud-history.mjs` and the protocol is in the README. Raw values there reach back to when recording was turned on, so `--cloud --days 30 --csv` gives every state change of a month.
-- **Values:** on/off values (SwitchState) come back as bits and temperatures as scaled ints; `ask.mjs` expands them all into `[utc, value]`. An int below -8000000 means NaN.
+- **Values:** on/off values (SwitchState) come back as bits and temperatures as scaled ints; `ask.mjs` expands them all into `[utc, value]`. An int below -8000000 means NaN. The Core stores NaN as `int.MinValue`, and the differences (`RelativeInt…Values`) wrap around in 32 bits, so add them up in 32 bits too; otherwise every point after the first NaN of a session is lost.
 - **Recording:** a new point is stored when the value changes. `LastHistoryCloudFlushOnTUtc` in the reply shows when the Core last pushed data to the cloud.
 
 ## Meters (the app's energy page)

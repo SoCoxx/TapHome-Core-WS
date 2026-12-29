@@ -370,6 +370,7 @@ export function writingRules(r) {
       : (x.Parameters || []).map((p) => p.DeviceActionApplicationStatus).find(Boolean) ?? 'ReturnedNoAction' }));
 }
 // HistoryItemsSerializer.ProcessDeserializedContainer: per session a start time, time deltas (s) and one value array.
+// The Core stores NaN as int.MinValue and lets the differences to and from it wrap around in 32 bits, so the sum has to wrap too.
 // Returns [isoUtc, value, sessionId] points.
 export function historyPoints(container) {
   const pts = [];
@@ -386,7 +387,7 @@ export function historyPoints(container) {
         const abs = Object.entries(s).find(([k]) => /^AbsoluteInt\d+Values$/.test(k));
         const rel = Object.entries(s).find(([k]) => /^RelativeInt\d+Values$/.test(k));
         if (abs) { const raw = abs[1][i], sc = +abs[0].match(/\d+/)[0]; v = raw < -8000000 ? NaN : raw / sc; }
-        else if (rel) { if (i > 0) acc += rel[1][i - 1]; const sc = +rel[0].match(/\d+/)[0]; v = acc < -8000000 ? NaN : acc / sc; }
+        else if (rel) { if (i > 0) acc = (acc + rel[1][i - 1]) | 0; const sc = +rel[0].match(/\d+/)[0]; v = acc < -8000000 ? NaN : acc / sc; }
       }
       pts.push([new Date(t).toISOString(), v, s.SessionId ?? 0]);
     }
