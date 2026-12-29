@@ -221,7 +221,7 @@ On 2026.1 (tested 2026-12-28 with virtual devices, parameters in `new-core.md`) 
 - 19 `Sensitivity`: SensitivityKind (default Medium)
 - 20 `AllowNoneMode`: bool (default true)
 
-**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops the minute tick for the Core's other rules, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun"). Both are from Core 2025.2; on 2026.1 the second one is gone and the first one is untested. The parameters above are those of 2025.2, for 2026.1 see `new-core.md`.
+**Two traps, both seen live:** `Sensitivity` Immediate without a `BrightnessSensorId` stops the minute tick for the Core's other rules, and blinds with different window settings in one rule get each other's values (`device-settings.md`, "Window and sun"). Both are from Core 2025.2; on 2026.1 both are gone (tested). The parameters above are those of 2025.2, for 2026.1 see `new-core.md`.
 
 The window's direction, obstacles, size and the slope tables are settings of each **blind**, not of the rule. They, and how the rule computes level and slope, are in `device-settings.md`, "Window and sun".
 
@@ -722,7 +722,7 @@ The common pieces:
 - `TimeEventType`: Time, Sunrise, Sunset (start and end of an active time, each with an offset).
 
 #### 46 GenericIftttSmartrule — „Podmienka“
-`GenericIftttSmartRuleParameters`: „Vykonáva akcie, keď je splnená definovaná hodnota zariadenia alebo časová podmienka.“
+`GenericIftttSmartRuleParameters`: „Vykonáva akcie, keď je splnená definovaná hodnota zariadenia alebo časová podmienka.“ Shapes and what the duration and hysteresis parameters do: `new-core.md`, "Rules in the new shape".
 
 - 1 `DeviceIds`: List<int>
 - 2 `Triggers`: List<UniversalTriggerWithAction> (`{1 Parameters: UniversalDeviceValueTriggerParameters, 2 Actions}`)
@@ -746,7 +746,9 @@ The common pieces:
 - 1 `DownButtonTriggers`, 2 `UpButtonTriggers`, 3 `SingleButtonTriggers`: List<DeviceTrigger>
 - 4 `BlindsIds`: List<int>
 - 5 `OnlyAngle`: bool (default false)
-- 6 `PressType`: PressTypeEnum (default ShortAndLongPress)
+- 6 `PressType`: PressTypeEnum (default ShortAndLongPress; `SingleShortAndLongPress` for `SingleButtonTriggers`)
+
+Tested on 2026.1 with virtual blinds, the triggers with the value types 52 and 38: the same steps as types 20 and 25. A long press runs the blind fully down with closed slats or fully up, a short press turns the slats by 20 %. With one button each long press reverses the direction, and the slats turn back at the end of the range.
 
 #### 49 LightingControllerSmartRule — „Ovládač svetiel“
 `LightingControllerSmartRuleParameters`: buttons and motion or presence sensors for one or more lights. A short press toggles between the last or a fixed brightness, a hold dims up or down, the sensors turn the lights on and off after a time without motion, and a manual press overrides the sensors for a while.
@@ -771,6 +773,8 @@ The common pieces:
 - 1 `DeviceIds`: List<int>
 - 2 `TimeFrame`: TimeFrame (the repeating period: day, week, workdays and weekend, month, year, …)
 - 3 `ScheduledActions`: List<SchedulableActionModel> (`{1 SchedulableTime, 2 ActionModel}`: what to do at which point of the period, possibly relative to sunrise or sunset)
+
+Tested on 2026.1: every action is held until the next one. When the rule is stored, the last action before now applies at once. `Day` starts at 1 (Monday in `Week`), `TimeOffset` is in seconds of local time and can be negative with `OffsetFrom` `Sunrise` or `Sunset`. An action has no `OutputDeviceId`; the Core uses `DeviceIds`. If the Core was off at a planned time, it runs the action on its start only when that is less than 5 minutes ago, and holds the value otherwise (from the source).
 
 #### 51 EnergyManagerSmartRule — „Energetický manažér“
 `EnergyManagerSmartRuleParameters`: „Zapína alebo vypína zariadenia podľa prebytočného výkonu a priority zariadenia.“

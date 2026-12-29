@@ -2,6 +2,8 @@
 
 The Core can expose its devices to other systems through "slave interfaces". An existing TapHome API interface usually has other systems depending on it (`site-notes.md` says which). **Changing or deleting it or its real devices is on the never-touch list** (`SKILL.md`). Separate TEST interfaces of other types, and TEST devices on the API interface, were added, used and deleted without touching it (below). Reading is safe: `node probe/exposed.mjs [query]` lists every interface and its devices and never prints the token or the webhook URL. Sources: the app's `SlaveInterfaceCommunicationHelper`, `ExposeDevicesPage2` and its subclasses, and `TapHome.Core.Lib.Model.SlaveInterface*`.
 
+**Core version:** the tests with a date of 2026-12-13 were on Core 2025.2. On Core 2026.1 the TapHome API has a V2, the Modbus slave has a new register mapping, and refreshing a token works; see "Core 2026.1" at the end.
+
 ## Model
 
 `SlaveInterface {SlaveInterfaceId, SlaveInterfaceTypeId, Parameter1 … Parameter6}`. `SlaveInterfaceDevice {DeviceId, SlaveInterfaceId, Parameter1, Parameter2, SerializedParameters}`, where `DeviceId` is the device on the Core.
@@ -9,7 +11,7 @@ The Core can expose its devices to other systems through "slave interfaces". An 
 | `SlaveInterfaceTypeId` | Type | Interface parameters (`ExposeDevicesPage2` subclasses) | Per device |
 |---|---|---|---|
 | 1, 2 | `ModbusRS485RTU`, `ModbusRS485ASCII` | 1 port, 2 baud rate, 3 data bits, 4 parity (`None`/`Odd`/`Even`/`Mark`/`Space`), 5 stop bits, 6 slave id (default 1) | `Parameter2` start address (0–65514) |
-| 3 | `ModbusTCP` | 1 TCP port, 6 slave id | `Parameter2` start address |
+| 3 | `ModbusTCP` | 1 TCP port, 6 slave id | `Parameter2` start address; on 2026.1 `SerializedParameters` instead (below) |
 | 4 | `KNX` | 1 the KNX gateway device | KNX parameters with datapoint types (`KNXExposeDeviceSettingsPage`) |
 | 5 | `TapHomeProtocolRS485` | 1 port, 2–5 line settings as Modbus, 6 interface id | |
 | 6, 7 | `TapHomeProtocolTCP`, `TapHomeProtocolUDP` | 1 port, 2 auto send (push, `"true"`/`"false"`), 3 header, 6 interface id | |
@@ -52,7 +54,7 @@ TapHome Protocol interfaces speak the Integration protocol described in `interfa
 - **Status pages.** `http://<core>/` (also `/index.html`) answers without a token with the location name, uptime and local time; tested 2026-12-14. The source also has `/localapilog`, a table of the last 30 API requests and webhook posts with their full URLs, but the tested Core answered 404 there.
 - **`/debug/*` is loopback-only.** The Core registers a `DebugHttpController` with routes such as `device/{id}/command/{cmd}`, `ccu/{id}/command/{cmd}`, `dvh/*` (history save/replace/time-delete), `dvm/save`, `gc/*`, `threadpool/status` and `user/addsupport`. Every one of them calls `IsLocalRequest(uri)` = `uri.IsLoopback` first and returns **403 to anything not from the Core itself**. So none of it is reachable from the LAN or usable through these WS tools — don't try. (`user/addsupport` adds TapHome's support account with Admin+Service; it too is loopback-only.)
 
-### Modbus slave register map
+### Modbus slave register map (Core 2025.2)
 
 Per device the app shows this map from the device's start address `n` (`ModbusExposeDeviceSettingsPage`). Every device has its status in input register `n`:
 
@@ -81,9 +83,9 @@ The page also shows the Core's IP address for the TCP variant.
 | Delete it | `MessageDeleteSlaveInterfaceRequest {SlaveInterfaceId}` | |
 | Expose a device / change its parameters | `MessageUpdateSlaveInterfaceDeviceRequest {SlaveInterfaceDevice:{DeviceId, SlaveInterfaceId, Parameter1, Parameter2, SerializedParameters}}` | for the TapHome API, the assigned `ExternalId` as a `ProtoParameterInt` in `ProtoParameters`; ErrorCode 3 = the device type can't be exposed there |
 | Stop exposing a device | `MessageDeleteSlaveInterfaceDeviceRequest {DeviceId, SlaveInterfaceId}` | |
-| New API token | `MessageRefreshTapHomeApiTokenRequest {SlaveInterfaceId}` | `Token` (a GUID). **Never send it:** it replaced the token of the existing API interface 1 even when sent for a new interface 2 (below). The old token stops working, and with it everything that uses it |
+| New API token | `MessageRefreshTapHomeApiTokenRequest {SlaveInterfaceId}` | `Token` (a GUID). **Never send it for an interface in use.** On Core 2025.2 never send it at all: it replaced the token of the existing API interface 1 even when sent for a new interface 2 (below). The old token stops working, and with it everything that uses it |
 
-Not tried: changing the API interface's `Parameter2` (read-only mode, webhook), Modbus RTU/ASCII and KNX slaves.
+Changing an API interface's `Parameter2` (read-only mode, local access, webhook) was tested on Core 2026.1 only. Not tried: Modbus RTU/ASCII and KNX slaves.
 
 ## Tested: a TEST TapHome Protocol UDP interface (2026-12-13)
 
@@ -112,7 +114,7 @@ With the user's yes. It went wrong and was put back:
 3. **Restore:** `MessageUpdateSlaveInterfaceRequest` for interface 1 with all its fields as read live and `Parameter1` set back to the old token -> `ErrorMessage` "1", ErrorCode 1. The old token answered HTTP 200 again locally and in the cloud, the new one 401. So a token can be set through `Parameter1`; keep the old token's value before anything that could change it.
 4. **Delete:** `MessageDeleteSlaveInterfaceRequest {SlaveInterfaceId: 2}` -> "Ok". The old token still answered 200, `exposed.mjs --json` read byte for byte as before the test, and the configuration diff was empty.
 
-So the Core keeps one API token and works on the first API interface, whatever id the request names. Rules from this: never send `MessageRefreshTapHomeApiTokenRequest`, for any interface id, and never add a second API interface; the app doesn't allow it either.
+So Core 2025.2 keeps one API token and works on the first API interface, whatever id the request names. Rules from this, for 2025.2: never send `MessageRefreshTapHomeApiTokenRequest`, for any interface id, and never add a second API interface; the app doesn't allow it either.
 
 ## Tested: TEST devices on the TapHome API interface (2026-12-13)
 
@@ -152,3 +154,50 @@ Afterwards `exposed.mjs --json` read byte for byte as before, the configuration 
 6. **Delete:** `MessageDeleteSlaveInterfaceRequest` removed the interface and its devices; the port refused connections afterwards. Interface 1 and the configuration diff were unchanged.
 
 A real Modbus master pointed at this slave can therefore write any value into the exposed devices, unchecked; expose only what it should control.
+
+## Core 2026.1
+
+Tested on 2026-12-29 on an empty Core 2026.1.42819 on a PC, with TEST interfaces and virtual devices.
+
+### TapHome API V1 and V2
+
+- V1 (type 10) and V2 (type 11) can run side by side, and each has its own token. `MessageRefreshTapHomeApiTokenRequest {SlaveInterfaceId}` writes the token to the interface it names, and the reply carries the id. The old token of that interface still stops working.
+- A new interface gets `Parameter2` with `CloudAccessEnabled` true, `LocalAccessEnabled` true, `WebHookEnabled` false, `IsReadOnly` false.
+- **V2 paths**, under `http://<core>/api/TapHomeApi/v2/`:
+
+  | V1 | V2 |
+  |---|---|
+  | `location` | `location` |
+  | `discovery` | `devices/discovery` |
+  | `getDeviceValue/<id>` | `devices/getValue/<id>` |
+  | `getOneDeviceValue/<id>` | `devices/getOneValue/<id>` |
+  | `getAllDevicesValues` | `devices/getAllValues` |
+  | `getMultipleDevicesValues` | `devices/getMultipleValues` |
+  | `setDeviceValue/<id>` | `devices/setValue/<id>` |
+
+- `activityLog`, new in both versions, lists the last requests without the token.
+- **Value types:** V1 keeps the old numbers, so an existing client goes on working. V2 uses the new ones, for example 12293 for a temperature set point and 8234 for a dimmer's on/off (`new-core.md`), and names such as `AnalogOutputValue|Derivate=SwitchState`. It has no `OperationMode`. Setting an old type (6) through V2 returns `failed-invalid`.
+- **Token:** `?token=` or the header `Authorization: TapHome <token>`. A wrong token gets 401, the token of the other version 500 `ApiVersionMismatch`.
+- **`Parameter2`:** with `IsReadOnly` a set gets 403 `ReadOnlyToken`; with `LocalAccessEnabled` false every local request gets 403 `InterfaceForbidden`. The webhook works in both versions and sends the headers from `WebHookHeaders`.
+
+### Modbus TCP slave
+
+The start address of a device is gone: `Parameter1` and `Parameter2` of a device are ignored, and its registers answer exception 2. Each device lists its registers itself in `SerializedParameters`, the protobuf message `ModbusSlaveDeviceParameters` (`enc.message(x, 'ModbusSlaveDeviceParameters')` in `probe/lib.mjs`, then base64):
+
+```js
+{Values: [{ValueTypeId: 62, DataType: 'BigEndianInt16', RegisterType: 'H', RegisterStart: 20, Factor: 100, HasValidityRegister: true, FallbackInt: -1}],
+ Actions: [{ActionType: 'Toggle', TargetValueTypeId: 8234, FireBank: 'C', FireRegisterStart: 45, FireDataType: 'Bool'}]}
+```
+
+- **Values:** `RegisterType` is `C`, `D`, `H` or `A`, and `DataType` a `ModbusDataType` (`Bool`, `BigEndianUint16`, `BigEndianInt32`, `LittleEndianFloat`, …). 32 bits take two registers. `Factor` multiplies on reading and divides on writing: 12.34 with 100 reads 1234. `ByteSwap` swaps the bytes. Signed values are written correctly, unlike on 2025.2.
+- **Status:** the device status has a register only when you map the value type 7, for example `{ValueTypeId: 7, DataType: 'BigEndianInt16', RegisterType: 'A', RegisterStart: 0, Factor: 1}`.
+- **Validity register** (`HasValidityRegister`): the register right after the value. 0 Ok, 1 the value doesn't fit the data type, 2 the device is not available, 3 wrong configuration, 4 internal error, 5 no value yet. When it isn't 0, the value reads as `FallbackInt`, `FallbackFloat` or `FallbackBool`.
+- **A device in an error reads the fallback (0 by default) in all its values.** A thermostat without a temperature reads its set point as 0 too. Without the validity register a master can't tell that from a real 0, so map it.
+- **Actions:** writing 1 to the coil runs the action (`Toggle` switched the dimmer). It can't be read (exception 2).
+- **Errors:** an unmapped register or a read across a gap gives exception 2, half of a 32-bit value exception 4, a write to a status or validity register is refused. The slave id (`Parameter6`) is checked now: another unit id gets exception 10.
+- **Ranges are checked only in part:** 150 % on a dimmer was stored as 100 %, but the state 77 of a multi-value switch and a set point of 90 °C were accepted.
+- **Upgrade:** the Core has a converter from the old start addresses to the new mapping (`ModbusV1Migrator`, from the source, not tested). After an upgrade compare what the master reads.
+
+### TapHome Protocol UDP
+
+The same as on 2025.2, except in `LIST`: the last field is the device status as a number (`1,Switch,TEST siren,0`) where 2025.2 says `OK`, and an unsupported device (a tunable white light) is left out. `GET` for such a device answers `E3`.

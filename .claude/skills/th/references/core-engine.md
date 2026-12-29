@@ -6,7 +6,7 @@ Read from the decompiled Core 2025.2.32396 (protocol 89): `IftttManager`, `Trigg
 
 ### When rules are evaluated
 
-- **A value change wakes a rule only through the rule's inputs** (`TriggerInputs`). The Core fills them in. An Equation rule's inputs are its formula variables plus the clock, so it runs on every variable change and once a minute.
+- **A value change wakes a rule only through the rule's inputs** (`TriggerInputs`). The Core fills them in. An Equation rule's inputs are its formula variables plus the clock, so it runs on every variable change and once a minute. **On Core 2026.1 the clock is gone** and an equation with the time in it stands still (`new-core.md`, "Smart rules").
 - **Skipped changes:** changes with origin `DontCare` or `FadeTimer`, and changes of ignored devices, wake nothing. Clock ticks always run.
 - **Core startup:** every rule runs once with origin `Startup`, except PushButton, PushButtonDimming, MultiValueSwitch light scene sequence and SimpleAlarm, which don't fire on startup.
 - **One change, three steps.** Every rule that the change wakes updates its state first. Then its non-device actions (notifications) run. Then the Core decides each output device the rules write, one device at a time.

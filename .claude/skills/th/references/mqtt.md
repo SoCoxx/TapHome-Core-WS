@@ -2,6 +2,8 @@
 
 Tested live on 2026-12-13 with a Shelly Pro 3EM (Gen2) next to its existing HTTP Packet Parser module: broker add, user/password, delete; module, `RootTopic`, module login; listener scripts and `MQTTPUBLISH`. Every request below was taken from the decompiled app (`AddCcuDialog`, `MqttCcuPage`, `PacketParserCommunicationHelper`, `TemplatesHelper`, `PacketParserModulePage`) and sent exactly as the app sends it.
 
+**Core 2026.1:** repeated on 2026-12-29 on an empty Core. Everything works as described here, apart from the broker's port and the status of a module without a `RootTopic`, noted below.
+
 ## How the pieces fit
 
 - **MQTT Broker** is an interface (CCU, model `MqttCCU`, shown as "MQTT Broker"). It runs a broker **on the Core itself**, by default on TCP 1883. Error 1500 `MqttServerStartFailed` belongs to it.
@@ -17,7 +19,7 @@ Tested live on 2026-12-13 with a Shelly Pro 3EM (Gen2) next to its existing HTTP
 That is all the app sends (`AddCcuDialog.GetProperties`). The reply is `MessageAddCcuResponse` with the new CCU. The Core fills `CcuProperties` `{TcpPort: "1883", ClientIdPrefix: null, User: null, Password: null}`, and the other clients get `MessageCcuUpdatedBroadcast`. The port accepts connections at once; a device that was retrying (the Shelly) connected within about 20 s.
 
 - The broker then has **no authentication**: anything on the LAN can publish and subscribe.
-- **More than one broker:** `TcpPort` can be given in the add request (`"TcpPort":"1884"`) and the Core uses it. That's how a throwaway second broker was tested without touching the first.
+- **More than one broker:** on Core 2025.2 `TcpPort` can be given in the add request (`"TcpPort":"1884"`) and the Core uses it. That's how a throwaway second broker was tested without touching the first. **Core 2026.1 ignores it there** and opens 1883, so set the port right after adding with `MessageUpdateCcuPropertiesRequest`. When 1883 is already taken by the first broker, this has not been tried.
 
 ### User and password (tested)
 
@@ -56,7 +58,7 @@ The app adds every Packet Parser module and device with `MessageHttpApiConfigReq
 - The app names the module `PacketParserModule-mqtt` (renamed later); passing the real name directly works.
 - `StayConnected` is `False` for MQTT (`PacketParserHelper.GetProtocolCanStayConnected` is true only for tcp/udp/ftp); `Port` is the protocol default, 1883 for mqtt.
 - The reply is `MessageHttpApiConfigResponse` with `AddedDevices`. The Core fills the rest: `RootTopic: ""`, `ClientId: ""`, `ListenerScriptPacketParser: null`, `ReadScriptPacketParser: null`, `InternalPollInterval: "5000"`, `User`/`Password` null, and `SerialNumber` `PacketParser--<8 hex>`.
-- A new module shows `DeviceStatus` 256 (1 error) until `RootTopic` is set, and again whenever it can't connect or log in. Its child devices then go to NaN with `DeviceStatus` 256.
+- A new module shows `DeviceStatus` 256 (1 error) until `RootTopic` is set, and again whenever it can't connect or log in. Its child devices then go to NaN with `DeviceStatus` 256. On Core 2026.1 a module without a `RootTopic` shows `DeviceStatus` 0 and no error, so check the property itself when nothing arrives.
 - **Broker login:** the module's `User`/`Password` properties hold the **plain-text** password the client sends; it is not hashed. The app's module page has no field for them. The Core stores them as given, readable by every app user with config access.
   - In the test, `MessageUpdateDevicePropertiesRequest {"User":"…","Password":"…"}` reconnected the module within about 20 s.
   - `{"User":null,"Password":null}` restores the original state; the encoder sends a key without a value. `MessageGetDeviceErrorsRequest` doesn't help here: the Core answers ErrorCode 6 "Doesn't support new device errors."
@@ -75,7 +77,7 @@ What happened in the test:
 |-------------|--------|
 | empty | Nothing arrives and the module error stays. |
 | the bare prefix | The module error clears, but no message arrives: nothing is published on exactly that topic. |
-| `prefix/#` | Messages arrive within seconds. |
+| `prefix/#` | Messages arrive within seconds (after the change about 0.5 s on 2025.2 and 5 s on 2026.1). |
 
 The scripts see the **full** topic (`<prefix>/status/em:0`), not one relative to `RootTopic`. The property `ListenerTopicFiltersSerialized` appears in the app's template export list, but the app has no editor for it and the Core didn't create it; it was not needed.
 

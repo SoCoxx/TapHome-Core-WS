@@ -12,7 +12,8 @@
 //   A script exported next to its smart rule (out/config/smartrules) is checked as in that rule, with the rule's variables only.
 //   --vars      more variable names to define
 //   --rule      check as a smart rule script or formula, where the Core doesn't allow SLEEP or ADDERROR (interface scripts do)
-//   --protocol  the Core's protocol version (default: of the Core in schema/tested.json); a newer function or type is an error
+//   --protocol  the Core's protocol version (default: of the Core in the last dump, out/reconnect.json, without one of the
+//               Core in schema/tested.json); a function or type that only newer Cores have is an error
 //   --app       also parse with the TapHome Windows app's own engine and report where it disagrees
 //   --eval      also run the script in the app's engine (no I/O: Modbus registers read 0, HTTP fails); implies --app
 // Needs nothing but Node; --app and --eval need the TapHome Windows app and the .NET SDK, see app-engine.mjs.
@@ -23,11 +24,15 @@ import { REPO, ruleScriptOptions } from './lib.mjs';
 import { checkScript, testedProtocol } from './script-parser.mjs';
 import { appEngine } from './app-engine.mjs';
 
+// a Core 2025.2 (protocol 89) doesn't know the functions of the newest one, so the tested version would be the wrong default there
+function dumpedProtocol() {
+  try { return JSON.parse(readFileSync(join(REPO, 'out', 'reconnect.json'), 'utf8')).CurrentProtocolVersion; } catch { return undefined; }
+}
 const USAGE = 'usage: node script-check.mjs <file|folder> [...] [--vars a,b] [--rule] [--protocol N] [--app] [--eval]';
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args.splice(i, 2)[1]; };
 const flag = (k) => { const i = args.indexOf(k); return i >= 0 && !!args.splice(i, 1); };
-const extra = (opt('--vars') || '').split(',').filter(Boolean), protocol = Number(opt('--protocol') ?? testedProtocol());
+const extra = (opt('--vars') || '').split(',').filter(Boolean), protocol = Number(opt('--protocol') ?? dumpedProtocol() ?? testedProtocol());
 const rule = flag('--rule'), evalIt = flag('--eval'), app = flag('--app') || evalIt;
 if (!args.length || args.some((a) => a.startsWith('--')) || !Number.isInteger(protocol)) { console.error(USAGE); process.exit(2); }
 

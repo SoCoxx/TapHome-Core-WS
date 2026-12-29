@@ -263,7 +263,7 @@ Read the state from the door station's `DoorbellState` value instead.
 **Interface settings:**
 - RTU (`ModbusRtuCcuPage`): `Port`, `StopBits` (`None`/`One`/`Two`/`OnePointFive`), `Parity` (`None`/`Odd`/`Even`/`Mark`/`Space`), `DataBits`, `Baudrate`, `MaximumRegisterGroupSize`, `ReadWriteTimeout` (ms), `UseAsciiCommunication`, `DelayBetweenRequests`.
 - TCP (`ModbusTcpCcuPage`): `TcpPort`, `RtuOverTcp`, `TcpNoDelay`, `MaximumRegisterGroupSize`, `ReadWriteTimeout`, `ReconnectDelay` (ms), `AfterConnectDelay` (0, 2, 10, 20, 50, 250, 500 or 1000 ms), `DelayBetweenRequests`. Each module then has its own `IpAddress`.
-  The page shows a setting only when the Core lists it among the interface's properties (`BasePropertiesPage` skips keys that are missing). Core 2025.2 (protocol 89) lists only `ReconnectDelay`, `AfterConnectDelay`, `TcpNoDelay`, `TcpPort`, `DelayBetweenRequests` and `ReadWriteTimeout`, so the app offers neither RTU over TCP nor the register group size there. Tested against the emulator in RTU mode: `RtuOverTcp:"True"` sent at add time was dropped. Sent with `MessageUpdateCcuPropertiesRequest`, it was answered `Ok` but not stored. The Core kept sending Modbus TCP frames with the MBAP header (`0001 0000 0006 09 03 …`), so a serial-to-Ethernet converter in transparent mode can't be used with a protocol 89 Core.
+  The page shows a setting only when the Core lists it among the interface's properties (`BasePropertiesPage` skips keys that are missing). Core 2025.2 (protocol 89) lists only `ReconnectDelay`, `AfterConnectDelay`, `TcpNoDelay`, `TcpPort`, `DelayBetweenRequests` and `ReadWriteTimeout`, so the app offers neither RTU over TCP nor the register group size there. Tested against the emulator in RTU mode: `RtuOverTcp:"True"` sent at add time was dropped. Sent with `MessageUpdateCcuPropertiesRequest`, it was answered `Ok` but not stored. The Core kept sending Modbus TCP frames with the MBAP header (`0001 0000 0006 09 03 …`), so a serial-to-Ethernet converter in transparent mode can't be used with a protocol 89 Core. **On Core 2026.1 it works:** `RtuOverTcp` is among the properties, `"True"` is stored, and the Core then sends RTU frames with a CRC over TCP (tested against the emulator).
 - `DelayBetweenRequests` offers `-1` (auto), 0, 5, 10, 20, 50, 250, 500, 1000, 2500 and 5000 ms.
 
 **Modules** (`ModbusModulePage`): settings `SlaveId` and `IpAddress` (DNS allowed), module variables (`ModuleVariables`, collections allowed), a "register info" button (`MessageModbusRegistersInfoRequest`), and "save as template".
@@ -281,6 +281,14 @@ Changing the RTU line settings changes them for every slave on the bus; a wrong 
 A device goes in `Devices` with `HardwareParentId` = its module. Models (`TemplatesHelper`): `ModbusSwitch`, `ModbusDimmer`, `ModbusThermostat`, `ModbusMultiValueSwitch`, `ModbusTemperatureSensor`, `ModbusElectricityMeter`, `ModbusReedContact`, `ModbusVariable`, `ModbusPushButton`, `ModbusAnalogInput`, `ModbusMultiStateSensor`, `ModbusGenericSensor`, `ModbusUniversalController` (humidity, CO2, water level). Their scripts are device properties (`ReadScript`, `WriteScript`, …); check them with `script-check.mjs` before sending, because a module script that doesn't parse stops the whole module. Tested on a TEST Modbus TCP interface against an emulator (below). On a live RTU bus a new module adds polling, and a wrong slave id produces timeouts on the shared line, so there it needs a plan.
 
 Without a module (`moduleId` null) the app's `AddDevice` puts a device straight on the interface; with protocol below 56 it sends the obsolete `ModbusCcuConfig` (`{Devices:[{DeviceType, ExtraAttributes}], TemplateDevices:[]}`) instead. The app names a new module `ModbusModule` (`ModbusModule-2`, … when taken).
+
+**Types new on 2026.1 (tested against the emulator).** Scripts and values:
+- `ModbusMultiStateSensor`: `ReadState`.
+- `ModbusGenericSensor`: `ReadGenericSensor`, and the value type as a number in `GenericSensorValueTypeString` (`"3"` is humidity).
+- `ModbusUniversalController`: `ReadControllerCurrentValueScript`, `ReadControllerSetPointScript`, `WriteControllerSetPointScript` (the new set point is `Se`), `UniversalControllerValueTypeString`, `MinValue`, `MaxValue`. For humidity the set point is the value type 12291.
+- Without a value type the last two stay in Status 256 with `DeviceNotConfigured`.
+
+On both Cores a property key the model doesn't have is dropped without an error (a dimmer has `ReadLevel` and `WriteLevel`). A script you leave out keeps its default, for example `MODBUSR(H, -1, Int16)`, which asks the slave for H65535 at every poll and fails. So give every script of the model, and read the properties back.
 
 **Register health:** `MessageModbusRegistersInfoRequest {DeviceId}`, `modbus-health.mjs`. Tested, read-only (`reading.md`).
 
@@ -326,8 +334,11 @@ What the Core did on the line:
 - The TCP connection stays open. When a request times out, the Core retries it 3 times and **closes and reopens the TCP connection after every timeout** (about 50 ms later). That matters for TCP gateways that allow few connections.
 - After a module property change (here `SlaveId`), the Core reconnects and also writes each device's last value again (functions 15 and 16) besides reading. Adding a device to the module (another config request) also reconnects it, but writes nothing.
 - The Core runs a device's write script even when the value doesn't change: switching on a `MODBUSW` switch that was already on wrote the coil again. `MODBUSWNE` (used by most library templates) writes only when the value differs from the register's last known value (`onlyIfDifferent`). Switching a `MODBUSWNE` switch off twice wrote H0 once.
-- With the slave gone, every device went to Status 256 within a poll interval and kept its last value; when the slave answered again, all returned to Status 0 by themselves.
+- With the slave gone, every device went to Status 256 within a poll interval and kept its last value; when the slave answered again, all returned to Status 0 by themselves. **Exception, on both Cores:** a device that was just being read when the connection broke loses its value (Null, Status 512, a thermostat 768), so a rule or a script can see Null after an outage.
+- The pauses between the attempts to connect grow, up to about 20 s. After a longer outage it can take up to a minute until the values are back, and a manual transaction answers "No connection" until then.
 - Deleting the interface deleted the module and its devices.
+
+The same test on Core 2026.1 on 2026-12-29 behaved the same. The only difference in the requests is that the reply holds just the ids of the new devices (`AddedDeviceIds`).
 
 ### Templates
 
@@ -475,6 +486,8 @@ These are clients of the **TapHome Protocol**, the counterpart of the exposed-de
 - **Control:** switching the device from the app sends `!3:SET 103 0 1` (`SET <id> <status> <value>`); the Core takes the echoed state `!3:103,0,1` as confirmation.
 - **Push:** on every new connection the Core first reads each device with GET, then sends `!<address>:PUSHALL ON`, and repeats it about every 13 s. Values the slave then sends unasked, in the GET answer format (`!1:2,0,14.5`, one line per datagram over UDP), are taken at once: each push gave exactly one value change on the Core (tested with a Switch and a Variable, over TCP and UDP, pushed every 15 s). A push line without the `!<address>:` prefix was accepted too. While `PUSHALL` is on the Core hardly polls: the Variable was never read with GET again, and the Switch only every 13 to 36 s.
 
+On Core 2026.1 adding, scanning, control and push were the same over TCP; the UDP client was not tried again there.
+
 `probe/integration-emu.mjs` is the emulator used: a slave on TCP and UDP that logs every byte the Core sends; with `EMU_PUSH=<seconds>` it changes its values and pushes them. It runs on any machine the Core can reach. Testing a scan this way is safe: add an empty TCP or UDP integration pointing at it, scan, check, then delete the interface, which also deletes the devices it found.
 
 ## Packet Parser (`PacketParserCCU`)
@@ -496,7 +509,10 @@ The module's other settings (`PacketParserModulePage`): `IpAddress` (DNS allowed
 **Message framing** (shown only when the module has the property `MessageFramingDefinition`): a JSON string `{"Framing":<type>,"Configuration":"<string>"}` with `Framing` 0 None, 1 Delimiter, 2 Satel, 3 KLF200. For `Delimiter`, `Configuration` is itself JSON: `{"ReceiveMessageBeginDelimiter":…,"ReceiveMessageEndDelimiter":…,"SendMessageBeginDelimiter":…,"SendMessageEndDelimiter":…}`, each a byte array serialized as base64 (System.Text.Json). The receive delimiters cut the TCP stream into messages for the listener scripts; the send delimiters wrap every `SENDDATA`. Satel and KLF200 are built-in framings for those alarm/window-motor gateways.
 
 What the scripts use per protocol:
-- **HTTP:** `SENDHTTPREQUEST` / `HTTPREQUEST` in read and write scripts (e.g. Shelly or weather station modules).
+- **HTTP:** `SENDHTTPREQUEST` / `HTTPREQUEST` in read and write scripts (e.g. Shelly or weather station modules). Tested against an emulator on both Cores:
+  - **Login:** the module's `User` and `Password` are sent only when its property `HttpAuthentification` (spelled so) is `Basic` or `Digest`; the default is `None`. With `Basic` the Core sends each request without the login first and repeats it with `Authorization: Basic …` after the 401.
+  - **The answer needs a variable:** `VAR r := SENDHTTPREQUEST("/t");` and then `r.CONTENT`. `SENDHTTPREQUEST("/t").CONTENT` doesn't work.
+  - A switch with only a write script stays Null after switching; it needs a read script or a listener that sets `St`.
 - **TCP/UDP:** `SENDDATA(data)` sends on the module's socket; what comes back runs the listener scripts with `RECEIVEDMSG` (`PROTOCOL` `"tcp"`/`"udp"`, `PAYLOAD` the bytes). With `StayConnected` the socket stays open. Message framing (`PacketParserMessageFramingType`: `None`, `Delimiter`, `Satel`, `KLF200`) splits a TCP stream into messages.
 - **FTP:** `FTPDOWNLOAD` / `FTPUPLOAD`.
 
@@ -510,11 +526,13 @@ Child devices and listener scripts: `mqtt.md` ("Add child devices with listener 
 
 - **Modules:** `PacketParserModuleTcp` / `PacketParserModuleUdp` with `{IpAddress, Port, StayConnected:"True", ReadScriptPacketParser}` in one `MessageHttpApiConfigRequest`. The Core adds `InternalPollInterval` 5000, `MessageFramingDefinition` null and, for TCP, `UseSSL` False. The read script runs every 5 s.
 - **`SENDDATA("GET\n")`:** `\n` in a script string is sent as the byte 0x0A. Over UDP the Core sends from the same local port number as the module's `Port`, and the answer goes back to it.
-- **Devices:** `PacketParserVariable` with a listener `VAR t := PARSETEXT(RECEIVEDMSG.PAYLOAD, "TEMP="); IF(ISNULL(t) = false, Va := t);` and `PacketParserSwitch` with a listener on `SW=` plus `WriteSwitchStateScriptPacketParser` `SENDDATA("SW=" + St + "\n");`. `PARSETEXT(source, left[, right])` returns the number after `left` (up to the first character that isn't a letter, digit or `.`) or null; `"SW=" + St` gives `SW=1`. Switching from the app sent `SW=1\n` at once on TCP; on UDP it went out with the next poll, about 4 s later.
+- **Devices:** `PacketParserVariable` with a listener `VAR t := PARSETEXT(RECEIVEDMSG.PAYLOAD, "TEMP="); IF(ISNULL(t) = false, Va := t);` and `PacketParserSwitch` with a listener on `SW=` plus `WriteSwitchStateScriptPacketParser` `SENDDATA("SW=" + St + "\n");`. `PARSETEXT(source, left[, right])` returns the number after `left` (up to the first character that isn't a letter, digit or `.`) or null; `"SW=" + St` gives `SW=1` (on Core 2026.1 `St` is a bool there, see `new-core.md`). Switching from the app sent `SW=1\n` at once on TCP; on UDP it went out with the next poll, about 4 s later.
 - **Every listener of every device under the module runs for every message**, so check what the message is before assigning.
 - **Without framing** a TCP read or a UDP datagram is one message: three lines in one write ran each listener once, with all three lines in `PAYLOAD`.
 - **Delimiter framing** `{"Framing":1,"Configuration":"{\"ReceiveMessageEndDelimiter\":\"Cg==\"}"}` (end delimiter `\n`, base64; the other delimiters can be left out) set with `MessageUpdateDevicePropertiesRequest` splits both the TCP stream and a UDP datagram: the same write then ran each listener three times. The delimiter is cut off: the debugger showed `PAYLOAD` `TEMP=28.5;SW=0` without the `\n`.
 - **Reconnect:** when the device side restarts, the Core reconnects a `StayConnected` TCP module after about 10 s; UDP polling goes on meanwhile.
+
+The TCP, UDP, HTTP and FTP tests were repeated on Core 2026.1 on 2026-12-29 with the same results, except for `St`. TLS was not repeated.
 
 ### TLS on TCP modules (tested against an emulator)
 
