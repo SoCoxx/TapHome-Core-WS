@@ -395,6 +395,21 @@ export function historyPoints(container) {
   return pts;
 }
 // the history reply's Container (base64 HistoryItemsContainer) -> points
+// What a reader of a history has to know before drawing conclusions from it -> lines to print. points: all of them, also
+// those without a value. live: { value, since (ms) } = the device's current value; raw: not a statistic; hours: the range.
+// A live value that differs from the last recorded one means that the history is incomplete or was read wrongly.
+export function historyNotes(points, { live = null, raw = true, hours = 0, now = Date.now() } = {}) {
+  const none = (v) => v === null || v === undefined || Number.isNaN(v), notes = [];
+  const empty = points.filter((p) => none(p[1])).length;
+  if (empty) notes.push(`${points.length} points, ${empty} of them without a value (NaN, e.g. after a failed read); they are left out below`);
+  if (!raw || !live || none(live.value) || typeof live.value !== 'number' || now - live.since < 120e3) return notes; // just changed
+  const check = 'this can be a fault of this tool, so don\'t conclude that recording stopped';
+  const last = points.filter((p) => !none(p[1])).at(-1);
+  if (!last) { if (points.length || hours >= 2) notes.push(`! no recorded value in this range, but the live value is ${live.value}; ${check}`); }
+  else if (Math.abs(last[1] - live.value) > Math.max(0.06, Math.abs(live.value) * 0.02))
+    notes.push(`! the last recorded value ${+last[1].toFixed(3)} (${localTime(last[0])}) differs from the live value ${+live.value.toFixed(3)} (since ${localTime(live.since)}); ${check}`);
+  return notes;
+}
 export const replyPoints = (r) => (r?.Container ? historyPoints(dec.message(Buffer.from(r.Container, 'base64'), 'HistoryItemsContainer')) : []);
 
 // ValueChangedDeviceLogEntry: TapHomeTime, Values [{Key: ValueLogType, Value}], ChangeOriginId (enum ChangeOrigin),

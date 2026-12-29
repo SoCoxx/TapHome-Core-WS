@@ -149,6 +149,13 @@ Never touch these, even when asked casually without a specific plan (the tested 
 - an interface's line settings or `Port` while devices run on it (Modbus RTU baud rate, a serial port another interface holds), a ZigBee new or reinitialized network, deleting the TapHome Bus or a virtual interface (the app never offers it), device scans of real interfaces and the Modbus bus scanner on a real bus (a scan adds what it finds; the scanner floods the line), the SIP interface's `SipUserMappings` (who gets the doorbell calls), doorbell calls (`MessageDoorbellStateRequest` Answer/Call opens the door station's audio; a SIP INVITE to the Core rings the users' phones), and camera PTZ moves (`references/interfaces.md`)
 - the terminal configuration of TapHome Bus modules that have devices in use (see `references/bus-modules.md`)
 
+## Before saying that something is broken or missing
+
+These tools decode a protocol that nobody documented, so an odd result can be a fault of the tool. Before telling the user that something stopped, is missing or doesn't work, confirm it from a second source that doesn't use the same code: the raw reply (`RAW=1 ask.mjs`), the device log, the live value, or a neighbouring device. If the sources disagree, look for the fault in the tool first. What isn't confirmed yet is a guess; say so.
+
+- `history.mjs` reports points without a value, and a last recorded value that differs from the live one. Don't ignore these lines.
+- A fault found in a decoder gets a test in `test/` with an example worked out by hand, before the fix is committed. Run the tests with `node --test` in the clone root; they need no Core.
+
 ## Common workflows
 
 **"Why did / didn't X happen?"** Run `why.mjs <device>` first; it combines everything below. Then read the answer off it: the log line names the rule and device that caused a change, and for each rule the status plus the variable values let you evaluate its condition formula by hand (e.g. `Te + 2 < Se` with `Te=48`, `Se=51`). Follow up with `rule.mjs <id>` for a rule, or `why.mjs` on the device that started the chain (`from device …`). The pieces, for when you need them separately:

@@ -12,7 +12,7 @@
 //   --csv         only "local time;value" lines, for plotting or a spreadsheet
 // Raw state values (0/1 switches, multi-value switches) are summarised per state: how often it started, how long it
 // lasted in total and per occurrence, and the gaps between occurrences, instead of min/max/avg.
-import { connect, replyPoints, localTime } from './lib.mjs';
+import { connect, historyNotes, replyPoints, localTime, thDate } from './lib.mjs';
 import { loadSchema } from './schema.mjs';
 import { cloudHistory } from './cloud-history.mjs';
 
@@ -79,14 +79,18 @@ if (cloud && r) {
   pts = [...byTime.values()].sort((a, b) => a[0].localeCompare(b[0]));
   cloudNote = `  (${cpts.length} points from the cloud up to ${localTime(flush).slice(0, 16)}, ${replyPoints(r).length} from the Core)`;
 }
-pts = pts.filter((p) => !Number.isNaN(p[1]) && p[1] != null && Date.parse(p[0]) >= from.getTime() - 3600e3);
+pts = pts.filter((p) => Date.parse(p[0]) >= from.getTime() - 3600e3);
+const cur = /WhenOn$/.test(vlt) ? null : dev.CurrentValues?.[vlt]; // a "when on" value is recorded only while the device is on
+const notes = r ? historyNotes(pts, { live: cur && { value: cur.Value, since: thDate(cur.ChangedOnTHUtc).getTime() }, raw: agg === 'raw', hours }) : [];
+pts = pts.filter((p) => !Number.isNaN(p[1]) && p[1] != null);
 const fmt = (v) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(3)));
 
-if (csv) { for (const p of pts) console.log(`${localTime(p[0])};${p[1]}`); th.close(); }
+if (csv) { for (const n of notes) console.error(n); for (const p of pts) console.log(`${localTime(p[0])};${p[1]}`); th.close(); }
 else {
   console.log(`${idx.devName(dev.ID)}  ${vlt}  ${agg === 'raw' ? 'raw' : `${fn} per ${agg}`}  ${localTime(from).slice(0, 16)} .. ${localTime(to).slice(0, 16)}`);
   console.log(`  now: ${idx.valueText(dev, vlt, { since: true })}`);
   if (cloudNote) console.log(cloudNote);
+  for (const n of notes) console.log(`  ${n}`);
   if (!r) console.log('  no reply');
   else if (!pts.length) console.log('  no points in this range');
   else {
